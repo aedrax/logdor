@@ -3,7 +3,9 @@
 #include <logdor/FormatRegistry.h>
 #include <logdor/LineIndexer.h>
 
+#include <QElapsedTimer>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QSignalSpy>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -242,6 +244,41 @@ private slots:
             selected.append(int(widget.model()->sourceLineForRow(index.row())));
         std::sort(selected.begin(), selected.end());
         QCOMPARE(selected, QList<int>({ 7, 8 }));
+    }
+
+    void largeSelectionRestoreIsFast()
+    {
+        // Switching back to a file whose saved selection covers many
+        // non-adjacent lines must not stall the GUI thread.
+        constexpr int lineCount = 40000;
+        QTemporaryDir dir;
+        QByteArray content;
+        for (int i = 0; i < lineCount; ++i)
+            content += "line " + QByteArray::number(i) + "\n";
+        auto o = openContent(dir, "big.log", content);
+
+        QJsonArray lines;
+        for (int i = 0; i < lineCount; i += 2)
+            lines.append(i);
+        QJsonObject state;
+        state.insert(QStringLiteral("selection"), lines);
+
+        LogViewerWidget widget;
+        widget.setParser(parserById(u"plaintext"));
+        widget.setCoreSource(o.source, o.index);
+        widget.restoreViewState(state);
+
+        QElapsedTimer timer;
+        timer.start();
+        {
+            QSignalSpy spy(&widget, &LogViewerWidget::filterApplied);
+            widget.applyFilter(FilterOptions());
+            QVERIFY(spy.wait(60000));
+        }
+        const qint64 ms = timer.elapsed();
+        QCOMPARE(widget.tableView()->selectionModel()->selectedRows().size(),
+                 lineCount / 2);
+        QVERIFY2(ms < 2000, qPrintable(QStringLiteral("restore took %1 ms").arg(ms)));
     }
 
     void staleRestoreClearedByNewFile()

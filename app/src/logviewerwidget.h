@@ -19,6 +19,7 @@
 #include <optional>
 
 class HistogramStrip;
+class QItemSelection;
 class QLabel;
 class QMenu;
 class QTableView;
@@ -135,6 +136,7 @@ private:
     // extraction was started (completion continues the pending work).
     bool ensureColumns(const QList<int>& columns, bool needsSeverity);
     void restoreSelectionSilently();
+    QItemSelection selectionForSourceLines(const QList<int>& sourceLines) const;
     void configureColumns();
     void exportVisibleRows();
     void setHistogramVisible(bool visible);

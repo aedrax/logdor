@@ -973,14 +973,37 @@ void LogViewerWidget::restoreSelectionSilently()
     // Caller holds m_syncing.
     if (m_lastSelection.isEmpty())
         return;
-    auto* selection = m_view->selectionModel();
-    for (int line : std::as_const(m_lastSelection)) {
+    m_view->selectionModel()->select(selectionForSourceLines(m_lastSelection),
+                                     QItemSelectionModel::Select
+                                         | QItemSelectionModel::Rows);
+}
+
+QItemSelection
+LogViewerWidget::selectionForSourceLines(const QList<int>& sourceLines) const
+{
+    // One select() per row is quadratic in QItemSelectionModel (each call
+    // merges into the existing ranges and emits selectionChanged), so build
+    // contiguous row ranges and select them in one call.
+    std::vector<int> rows;
+    rows.reserve(size_t(sourceLines.size()));
+    for (int line : sourceLines) {
         const int row = m_model->rowForSourceLine(line);
         if (row >= 0)
-            selection->select(m_model->index(row, 0),
-                              QItemSelectionModel::Select
-                                  | QItemSelectionModel::Rows);
+            rows.push_back(row);
     }
+    std::sort(rows.begin(), rows.end());
+    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+
+    QItemSelection result;
+    for (size_t i = 0; i < rows.size();) {
+        size_t j = i;
+        while (j + 1 < rows.size() && rows[j + 1] == rows[j] + 1)
+            ++j;
+        result.append(QItemSelectionRange(m_model->index(rows[i], 0),
+                                          m_model->index(rows[j], 0)));
+        i = j + 1;
+    }
+    return result;
 }
 
 void LogViewerWidget::onSelectionChanged()
@@ -1003,19 +1026,11 @@ void LogViewerWidget::onSelectionChanged()
 void LogViewerWidget::selectSourceLines(const QList<int>& sourceLines)
 {
     m_syncing = true;
-    auto* selection = m_view->selectionModel();
-    selection->clearSelection();
-    int firstRow = -1;
-    for (int line : sourceLines) {
-        const int row = m_model->rowForSourceLine(line);
-        if (row < 0)
-            continue;
-        if (firstRow < 0 || row < firstRow)
-            firstRow = row;
-        selection->select(m_model->index(row, 0),
-                          QItemSelectionModel::Select
-                              | QItemSelectionModel::Rows);
-    }
+    const QItemSelection rows = selectionForSourceLines(sourceLines);
+    m_view->selectionModel()->select(rows,
+                                     QItemSelectionModel::ClearAndSelect
+                                         | QItemSelectionModel::Rows);
+    const int firstRow = rows.isEmpty() ? -1 : rows.first().top();
     if (firstRow >= 0)
         m_view->scrollTo(m_model->index(firstRow, 0),
                          QAbstractItemView::PositionAtCenter);
