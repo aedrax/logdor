@@ -116,6 +116,23 @@ private slots:
         QCOMPARE(extended.count(), 1);
     }
 
+    void emptyFileGrowthStartsAtLineZero()
+    {
+        QTemporaryDir dir;
+        const Opened o = openContent(dir, "empty.log", "");
+        QVERIFY(o.source);
+        QCOMPARE(o.index->lineCount(), qint64(0));
+
+        FollowController controller;
+        QSignalSpy extended(&controller, &FollowController::extended);
+        controller.start(o.path, o.source, o.index);
+
+        QVERIFY(appendToFile(o.path, "a\nb\n"));
+        forceTick(controller);
+        QTRY_COMPARE_WITH_TIMEOUT(extended.count(), 1, 5000);
+        QCOMPARE(extended[0][2].toLongLong(), qint64(0));
+    }
+
     void unterminatedTailInvalidatesItsLine()
     {
         QTemporaryDir dir;

@@ -54,7 +54,8 @@ Opened growFile(const QString& path, const Opened& old,
     auto source = FileSource::open(path);
     auto future = extendLineIndex(source, old.index);
     future.waitForFinished();
-    const qint64 firstNewLine = old.index->lastLineTerminated()
+    const qint64 firstNewLine
+        = old.index->lineCount() == 0 || old.index->lastLineTerminated()
         ? old.index->lineCount()
         : old.index->lineCount() - 1;
     Opened grown { source, future.result().index };

@@ -165,6 +165,7 @@ void LogViewerWidget::extendCoreSource(std::shared_ptr<FileSource> source,
         setCoreSource(std::move(source), std::move(index));
         return;
     }
+    firstNewLine = std::max<qint64>(0, firstNewLine);
 
     // If an earlier extension's tail work never landed, the visible rows lag
     // more than one splice behind - a fresh full filter is the simple truth.

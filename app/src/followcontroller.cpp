@@ -66,8 +66,10 @@ void FollowController::tick()
         m_extendInFlight = true;
         m_pendingSource = reopened;
         const qint64 oldCount = m_index->lineCount();
-        m_pendingFirstNewLine
-            = m_index->lastLineTerminated() ? oldCount : oldCount - 1;
+        // An empty index has no unterminated last line to re-evaluate.
+        m_pendingFirstNewLine = oldCount == 0 || m_index->lastLineTerminated()
+            ? oldCount
+            : oldCount - 1;
         m_extendWatcher.setFuture(extendLineIndex(std::move(reopened), m_index));
         return;
     }
