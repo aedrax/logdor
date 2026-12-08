@@ -80,11 +80,14 @@ private slots:
     void onReanchorFinished();
 
 private:
+    void restartPendingReanchor(); // an edit invalidates the in-flight scan
+
     logdor::AnnotationSet m_set;
     logdor::FileIdentity m_identity;
     std::shared_ptr<logdor::FileSource> m_source;
     std::shared_ptr<const logdor::LineIndex> m_index;
     QFutureWatcher<logdor::ReanchorResult> m_reanchorWatcher;
+    bool m_reanchorPending = false; // a started scan's result is still due
     QString m_author;
 };
 

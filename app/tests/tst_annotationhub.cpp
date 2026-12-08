@@ -32,6 +32,21 @@ Opened openContent(const QTemporaryDir& dir, const QString& name,
     return { source, future.result().index };
 }
 
+/// An annotation on @p line with a valid anchor, as a loaded sidecar has.
+Annotation anchoredAt(const Opened& o, qint64 line, const QString& note)
+{
+    Annotation a;
+    a.id = QUuid::createUuid();
+    a.startLine = line;
+    a.endLine = line;
+    a.note = note;
+    a.createdAt = a.modifiedAt = QDateTime::currentDateTimeUtc();
+    const LineAnchor anchor = makeAnchor(*o.source, *o.index, line);
+    a.anchorHash = anchor.anchorHash;
+    a.snippet = anchor.snippet;
+    return a;
+}
+
 } // namespace
 
 class tst_AnnotationHub : public QObject {
@@ -136,6 +151,70 @@ private slots:
         QVERIFY(!hub.hasFile());
         QVERIFY(hub.set().isEmpty());
         QCOMPARE(hub.lineText(0), QString());
+    }
+
+    // beginFile() starts an async reanchor; its result is only applied via
+    // the event loop, so edits made right after it land mid-scan.
+    void editDuringReanchorIsKept()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "a.log", "alpha\nbravo\ncharlie\n");
+        AnnotationSet loaded;
+        const Annotation a = anchoredAt(o, 1, QStringLiteral("v1"));
+        loaded.upsert(a);
+        loaded.clearDirty();
+
+        AnnotationHub hub;
+        QSignalSpy reanchored(&hub, &AnnotationHub::reanchorFinished);
+        hub.beginFile(o.source, o.index, loaded);
+        Annotation edited = *hub.set().find(a.id);
+        edited.note = QStringLiteral("v2");
+        QVERIFY(hub.updateAnnotation(edited));
+
+        QVERIFY(reanchored.wait(5000));
+        QTest::qWait(50); // no stale result may land afterwards either
+        QVERIFY(hub.set().find(a.id));
+        QCOMPARE(hub.set().find(a.id)->note, QStringLiteral("v2"));
+        QVERIFY(hub.isDirty());
+    }
+
+    void removeDuringReanchorStaysRemoved()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "a.log", "alpha\nbravo\ncharlie\n");
+        AnnotationSet loaded;
+        const Annotation keep = anchoredAt(o, 0, QStringLiteral("keep"));
+        const Annotation drop = anchoredAt(o, 2, QStringLiteral("drop"));
+        loaded.upsert(keep);
+        loaded.upsert(drop);
+        loaded.clearDirty();
+
+        AnnotationHub hub;
+        QSignalSpy reanchored(&hub, &AnnotationHub::reanchorFinished);
+        hub.beginFile(o.source, o.index, loaded);
+        QVERIFY(hub.removeAnnotation(drop.id));
+
+        QVERIFY(reanchored.wait(5000));
+        QTest::qWait(50);
+        QCOMPARE(hub.set().size(), 1);
+        QVERIFY(hub.set().find(keep.id));
+        QVERIFY(!hub.set().find(drop.id));
+    }
+
+    void removeLastDuringReanchorStaysEmpty()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "a.log", "alpha\nbravo\n");
+        AnnotationSet loaded;
+        const Annotation only = anchoredAt(o, 1, QStringLiteral("only"));
+        loaded.upsert(only);
+        loaded.clearDirty();
+
+        AnnotationHub hub;
+        hub.beginFile(o.source, o.index, loaded);
+        QVERIFY(hub.removeAnnotation(only.id));
+        QTest::qWait(200); // the cancelled scan must not resurrect it
+        QVERIFY(hub.set().isEmpty());
     }
 
     void dialogKeepsCustomColor()

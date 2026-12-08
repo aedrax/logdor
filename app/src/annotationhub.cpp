@@ -16,6 +16,7 @@ void AnnotationHub::beginFile(std::shared_ptr<logdor::FileSource> source,
                               logdor::AnnotationSet loaded)
 {
     m_reanchorWatcher.cancel();
+    m_reanchorPending = false;
     m_source = std::move(source);
     m_index = std::move(index);
     m_identity = logdor::computeFileIdentity(*m_source);
@@ -28,6 +29,7 @@ void AnnotationHub::beginFile(std::shared_ptr<logdor::FileSource> source,
 void AnnotationHub::clear()
 {
     m_reanchorWatcher.cancel();
+    m_reanchorPending = false;
     m_source.reset();
     m_index.reset();
     m_identity = {};
@@ -42,13 +44,29 @@ void AnnotationHub::startReanchor()
     m_reanchorWatcher.cancel();
     m_reanchorWatcher.setFuture(
         logdor::reanchorAnnotations(m_set, m_source, m_index));
+    m_reanchorPending = true;
+}
+
+void AnnotationHub::restartPendingReanchor()
+{
+    // The scan works on a copy of the set; applying its result would undo
+    // the edit just made. Rescan the edited set instead.
+    if (!m_reanchorPending)
+        return;
+    m_reanchorWatcher.cancel();
+    m_reanchorPending = false;
+    startReanchor();
 }
 
 void AnnotationHub::onReanchorFinished()
 {
-    if (m_reanchorWatcher.future().isCanceled())
+    // Only the live scan's result applies: never a cancelled one, nor a
+    // late notification for a future this watcher no longer tracks.
+    const QFuture<logdor::ReanchorResult> future = m_reanchorWatcher.future();
+    if (!m_reanchorPending || !future.isFinished() || future.isCanceled())
         return;
-    const logdor::ReanchorResult result = m_reanchorWatcher.future().result();
+    m_reanchorPending = false;
+    const logdor::ReanchorResult result = future.result();
     const bool wasDirty = m_set.isDirty(); // edits made while scanning
     m_set = result.set;
     if (wasDirty || result.reanchored > 0)
@@ -90,6 +108,7 @@ QUuid AnnotationHub::addAnnotation(qint64 startLine, qint64 endLine,
 
     const QUuid id = annotation.id;
     m_set.upsert(std::move(annotation));
+    restartPendingReanchor();
     emit annotationsChanged();
     return id;
 }
@@ -100,6 +119,7 @@ bool AnnotationHub::updateAnnotation(logdor::Annotation annotation)
         return false;
     annotation.modifiedAt = QDateTime::currentDateTimeUtc();
     m_set.upsert(std::move(annotation));
+    restartPendingReanchor();
     emit annotationsChanged();
     return true;
 }
@@ -108,6 +128,7 @@ bool AnnotationHub::removeAnnotation(const QUuid& id)
 {
     if (!m_set.remove(id))
         return false;
+    restartPendingReanchor();
     emit annotationsChanged();
     return true;
 }
