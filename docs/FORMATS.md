@@ -171,8 +171,9 @@ Qt patterns:
 
 ## Auto-detection and specificity
 
-When a file opens, Logdor takes up to 200 non-empty lines from the first
-1 MiB. It scores each format:
+When a file opens, Logdor samples up to 200 non-empty lines and at most
+1 MiB of data (a line longer than that is skipped, not truncated). It
+scores each format:
 
 ```
 score = (fraction of sample lines the pattern matches) × specificity
