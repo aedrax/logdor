@@ -108,6 +108,71 @@ private slots:
             << QByteArray("E/Netd: ")
             << QStringList{ "", "", "", "Error", "Netd", "" }
             << int(Severity::Error) << true;
+        // Formats are anchored at the line start: "I/O error" inside a Java
+        // exception is not a tag-format line...
+        QTest::newRow("mid-line-tag-is-raw")
+            << QByteArray("java.io.IOException: I/O error: write failed")
+            << QStringList{ "", "", "", "", "",
+                            "java.io.IOException: I/O error: write failed" }
+            << int(Severity::None) << false;
+        // ...and a brief-looking fragment inside a message isn't the header.
+        QTest::newRow("mid-line-brief-in-message")
+            << QByteArray("D/MyTag: forwarding E/Upstream(12): boom")
+            << QStringList{ "", "", "", "Debug", "MyTag",
+                            "forwarding E/Upstream(12): boom" }
+            << int(Severity::Debug) << true;
+        // The anchor still admits `-v year` and `-v color` prefixes.
+        QTest::newRow("year-threadtime")
+            << QByteArray("2024-01-02 03:04:05.678 1234 5678 W ActivityManager: proc died")
+            << QStringList{ "01-02 03:04:05.678", "1234", "5678", "Warning",
+                            "ActivityManager", "proc died" }
+            << int(Severity::Warning) << true;
+        QTest::newRow("year-time")
+            << QByteArray("2024-01-02 03:04:05.678 I/WifiService(  42): scan started")
+            << QStringList{ "01-02 03:04:05.678", "42", "", "Info",
+                            "WifiService", "scan started" }
+            << int(Severity::Info) << true;
+        QTest::newRow("usec-threadtime")
+            << QByteArray("01-02 03:04:05.678123 1234 5678 W ActivityManager: proc died")
+            << QStringList{ "01-02 03:04:05.678", "1234", "5678", "Warning",
+                            "ActivityManager", "proc died" }
+            << int(Severity::Warning) << true;
+        QTest::newRow("zone-time")
+            << QByteArray("01-02 03:04:05.678 -0800 I/Tag( 42): msg")
+            << QStringList{ "01-02 03:04:05.678", "42", "", "Info", "Tag", "msg" }
+            << int(Severity::Info) << true;
+        QTest::newRow("epoch-threadtime")
+            << QByteArray("1704164645.678 1234 5678 E ActivityManager: crash")
+            << QStringList{ "", "1234", "5678", "Error", "ActivityManager", "crash" }
+            << int(Severity::Error) << true;
+        QTest::newRow("year-long")
+            << QByteArray("[ 2024-01-02 03:04:05.678 999: 111 E/AudioFlinger ] buffer overflow")
+            << QStringList{ "01-02 03:04:05.678", "999", "111", "Error",
+                            "AudioFlinger", "buffer overflow" }
+            << int(Severity::Error) << true;
+        QTest::newRow("color-threadtime")
+            << QByteArray("\x1b[38;5;196m01-02 03:04:05.678 1234 5678 E ActivityManager: crash")
+            << QStringList{ "01-02 03:04:05.678", "1234", "5678", "Error",
+                            "ActivityManager", "crash" }
+            << int(Severity::Error) << true;
+        QTest::newRow("color-year-threadtime")
+            << QByteArray("\x1b[38;5;196m2024-01-02 03:04:05.678 1234 5678 E ActivityManager: crash")
+            << QStringList{ "01-02 03:04:05.678", "1234", "5678", "Error",
+                            "ActivityManager", "crash" }
+            << int(Severity::Error) << true;
+        QTest::newRow("color-brief")
+            << QByteArray("\x1b[38;5;75mD/Zygote( 800): forked child")
+            << QStringList{ "", "800", "", "Debug", "Zygote", "forked child" }
+            << int(Severity::Debug) << true;
+        QTest::newRow("color-tag")
+            << QByteArray("\x1b[38;5;166mW/PackageManager: unknown package")
+            << QStringList{ "", "", "", "Warning", "PackageManager", "unknown package" }
+            << int(Severity::Warning) << true;
+        QTest::newRow("color-long")
+            << QByteArray("\x1b[38;5;196m[ 01-02 03:04:05.678 999: 111 E/AudioFlinger ] buffer overflow")
+            << QStringList{ "01-02 03:04:05.678", "999", "111", "Error",
+                            "AudioFlinger", "buffer overflow" }
+            << int(Severity::Error) << true;
     }
 
     void logcatGolden()

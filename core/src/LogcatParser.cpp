@@ -14,20 +14,26 @@ namespace {
 //  - process: anchored so the tag comes from the TRAILING "(tag)", not the
 //    first parenthesised text inside the message.
 //  - tag: tags may contain '/' (e.g. "FingerprintProvider/default").
+//  - all: anchored at line start so "I/O error" or "E/Upstream(12):" inside
+//    a message never reads as a header. The anchor admits an optional ANSI
+//    SGR prefix (`-v color`) and, before the date, a "yyyy-" (`-v year`).
+//  - timestamps: `-v usec` (6 fraction digits) and `-v zone` (+hhmm) keep
+//    the MM-dd HH:mm:ss.zzz part; `-v epoch` (seconds.fraction) parses with
+//    an empty Time, as brief does.
 const QRegularExpression reThreadTime(
-    R"((\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+([^:]+):\s*(.*))");
+    R"(^(?:\x1b\[[0-9;]*m)?(?:\d{4}-)?(?:(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\d{0,3}|\d+\.\d{3,6})(?:\s+[+-]\d{4})?\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+([^:]+):\s*(.*))");
 const QRegularExpression reLong(
-    R"(\[\s*(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+):\s*(\d+)\s+([VDIWEF])/([^]]+)\s*\]\s*(.*))");
+    R"(^(?:\x1b\[[0-9;]*m)?\[\s*(?:\d{4}-)?(?:(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\d{0,3}|\d+\.\d{3,6})(?:\s+[+-]\d{4})?\s+(\d+):\s*(\d+)\s+([VDIWEF])/([^]]+)\s*\]\s*(.*))");
 const QRegularExpression reTime(
-    R"((\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([VDIWEF])/([^(]+?)\s*\(\s*(\d+)\):\s*(.*))");
+    R"(^(?:\x1b\[[0-9;]*m)?(?:\d{4}-)?(?:(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\d{0,3}|\d+\.\d{3,6})(?:\s+[+-]\d{4})?\s+([VDIWEF])/([^(]+?)\s*\(\s*(\d+)\):\s*(.*))");
 const QRegularExpression reBrief(
-    R"(([VDIWEF])/([^(:]+)\(\s*(\d+)\):\s+(.*))");
+    R"(^(?:\x1b\[[0-9;]*m)?([VDIWEF])/([^(:]+)\(\s*(\d+)\):\s+(.*))");
 const QRegularExpression reProcess(
     R"(^([VDIWEF])\(\s*(\d+)\)\s+(.*?)\s+\(([^)]+)\)$)");
 const QRegularExpression reThread(
-    R"(([VDIWEF])\(\s*(\d+):\s*(\d+)\)\s+(.*))");
+    R"(^(?:\x1b\[[0-9;]*m)?([VDIWEF])\(\s*(\d+):\s*(\d+)\)\s+(.*))");
 const QRegularExpression reTag(
-    R"(([VDIWEF])/([^:]+):\s*(.*))");
+    R"(^(?:\x1b\[[0-9;]*m)?([VDIWEF])/([^:]+):\s*(.*))");
 
 Severity severityFromChar(QChar c)
 {
