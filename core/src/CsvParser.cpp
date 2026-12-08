@@ -7,6 +7,14 @@
 
 namespace logdor {
 
+namespace {
+
+// A header line this long is not a plausible CSV header (and an adversarial
+// file must not make fromFile read without bound). Same as detection's cap.
+constexpr qsizetype kHeaderLineCap = 1024 * 1024;
+
+} // namespace
+
 QStringList parseCsvRecord(QByteArrayView raw)
 {
     const QString line = QString::fromUtf8(raw);
@@ -90,7 +98,7 @@ CsvParser::CsvParser(QStringList headers, QList<FieldType> types)
 std::shared_ptr<const CsvParser> CsvParser::fromFile(const FileSource& source,
                                                      const LineIndex& index)
 {
-    if (index.lineCount() == 0)
+    if (index.lineCount() == 0 || index.lengthOf(0) > kHeaderLineCap)
         return nullptr;
 
     const QByteArray headerLine =

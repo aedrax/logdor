@@ -75,29 +75,47 @@ QList<FormatScore> detectFormat(const FileSource& source, const LineIndex& index
                                 int maxSampleLines)
 {
     constexpr quint64 kSampleByteCap = 1024 * 1024;
-    QList<qint64> sampleLines;
-    sampleLines.reserve(maxSampleLines);
+    // Read each sample once. A line longer than the cap is skipped, not
+    // truncated: a cut JSON object would fail matchesStructure anyway, and
+    // reading it whole would defeat the cap.
+    // The cap bounds the bytes READ, not the file offset: a skipped line costs
+    // nothing, so a net-export capture's multi-MB constants line doesn't push
+    // its event lines out of the sample.
+    constexpr int kMaxSkippedLines = 64;
+    QList<QByteArray> samples;
+    samples.reserve(maxSampleLines);
+    quint64 budget = kSampleByteCap;
+    int skipped = 0;
     for (qint64 line = 0; line < index.lineCount()
-         && sampleLines.size() < maxSampleLines
-         && index.offsetOf(line) < kSampleByteCap;
+         && samples.size() < maxSampleLines;
          ++line) {
-        if (index.lengthOf(line) > 0)
-            sampleLines.append(line);
+        const qsizetype length = index.lengthOf(line);
+        if (quint64(length) > kSampleByteCap) {
+            if (++skipped > kMaxSkippedLines)
+                break;
+            continue;
+        }
+        // Every other line costs its bytes plus the newline, so a file of
+        // blank lines still stops after ~1 MiB of them.
+        const quint64 cost = quint64(qMax<qsizetype>(length, 0)) + 1;
+        if (cost > budget)
+            break;
+        budget -= cost;
+        if (length > 0)
+            samples.append(source.read(index.offsetOf(line), length));
     }
 
     QList<FormatScore> scores;
     scores.reserve(parsers.size());
     for (const auto& parser : parsers) {
         qint64 matched = 0;
-        for (qint64 line : sampleLines) {
-            const QByteArray raw = source.read(index.offsetOf(line),
-                                               index.lengthOf(line));
+        for (const QByteArray& raw : samples) {
             if (parser->matchesStructure(QByteArrayView(raw)))
                 ++matched;
         }
-        const double fraction = sampleLines.isEmpty()
+        const double fraction = samples.isEmpty()
             ? (parser->id() == u"plaintext" ? 1.0 : 0.0)
-            : double(matched) / double(sampleLines.size());
+            : double(matched) / double(samples.size());
         scores.append({ parser->id(), fraction * parser->specificity() });
     }
 

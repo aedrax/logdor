@@ -135,6 +135,17 @@ private slots:
         QVERIFY(!CsvParser::fromFile(*blank.source, *blank.index));
     }
 
+    void oversizedHeaderLineIsRejected()
+    {
+        // A first line over the 1 MiB cap is not read: no CSV parser.
+        QTemporaryDir dir;
+        QByteArray header = "a,b";
+        for (int i = 0; header.size() <= 1024 * 1024; ++i)
+            header += ",c" + QByteArray::number(i);
+        auto o = openContent(dir, "big.csv", header + "\n1,2\n");
+        QVERIFY(!CsvParser::fromFile(*o.source, *o.index));
+    }
+
     void shortAndLongRows()
     {
         const CsvParser parser({ "a", "b", "c" });
