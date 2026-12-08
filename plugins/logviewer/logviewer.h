@@ -50,7 +50,8 @@ public slots:
 private:
     void applyFormatSelection(int comboIndex);
     // Combo = Auto-detect, then this file's derived parsers (CSV/W3C/
-    // NetLog), then the static catalog; keeps the selection by name.
+    // NetLog) and the static catalog, sorted together by name; keeps the
+    // selection by name.
     void rebuildFormatCombo();
     // Parser plus its meta-line predicate (header rows, directives).
     void setActiveParser(std::shared_ptr<const logdor::FormatParser> parser);

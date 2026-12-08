@@ -138,9 +138,13 @@ void LogViewer::setCoreSource(std::shared_ptr<logdor::FileSource> source,
     // Re-resolve when auto-detecting or when a file-derived format is
     // selected (its parser is a fresh instance for this file); a static
     // pick needs nothing - the viewer already holds that parser.
+    // The combo is sorted, so file-derived entries can sit at any index:
+    // identify them by instance, not position.
     const int comboIndex = m_formatCombo->currentIndex();
-    if (m_source && m_index
-        && (comboIndex == 0 || comboIndex <= m_fileParsers.size()))
+    const bool fileDerived = comboIndex > 0
+        && comboIndex - 1 < m_comboParsers.size()
+        && m_fileParsers.contains(m_comboParsers[comboIndex - 1]);
+    if (m_source && m_index && (comboIndex == 0 || fileDerived))
         applyFormatSelection(comboIndex);
 }
 
