@@ -15,9 +15,15 @@ loadAllParsers(QStringList* warnings)
 
     // Bundled specs live in <builddir>/formats during development and in
     // share/logdor/formats when installed; user specs override bundled ids.
+    QDir appDir(QCoreApplication::applicationDirPath());
+    // Multi-config generators (MSVC, Xcode) add a per-config subdirectory.
+    static const QStringList configDirs = { "Debug", "Release",
+                                            "RelWithDebInfo", "MinSizeRel" };
+    if (configDirs.contains(appDir.dirName()))
+        appDir.cdUp();
     const QStringList dirs = {
-        QDir(QCoreApplication::applicationDirPath()).filePath("../formats"),
-        QDir(QCoreApplication::applicationDirPath()).filePath("../share/logdor/formats"),
+        appDir.filePath("../formats"),
+        appDir.filePath("../share/logdor/formats"),
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
             + QStringLiteral("/formats"),
     };
