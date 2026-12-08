@@ -418,12 +418,13 @@ std::optional<Severity> severityFromName(const QString& name)
 {
     const QString n = name.toLower();
     if (n == u"none" || n == u"unknown") return Severity::None;
-    if (n == u"verbose") return Severity::Verbose;
+    if (n == u"verbose" || n == u"trace") return Severity::Verbose;
     if (n == u"debug") return Severity::Debug;
-    if (n == u"info") return Severity::Info;
+    if (n == u"info" || n == u"notice") return Severity::Info;
     if (n == u"warning" || n == u"warn") return Severity::Warning;
-    if (n == u"error") return Severity::Error;
-    if (n == u"fatal") return Severity::Fatal;
+    if (n == u"error" || n == u"err") return Severity::Error;
+    if (n == u"fatal" || n == u"critical" || n == u"crit" || n == u"panic")
+        return Severity::Fatal;
     return std::nullopt;
 }
 

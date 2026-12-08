@@ -142,6 +142,30 @@ private slots:
         QCOMPARE(matchesOf("level:unknown"), QList<int>{ 3 });
         // Unrecognized level names degrade to string matching on the field.
         QCOMPARE(matchesOf("level:rror"), QList<int>{ 0 });
+        // Syslog/JSON aliases the parsers accept compare as severities too.
+        QCOMPARE(matchesOf("level:notice"), matchesOf("level:info"));
+        QCOMPARE(matchesOf("level:notice"), QList<int>{ 1 });
+        QCOMPARE(matchesOf("level>=err"), matchesOf("level>=error"));
+        QCOMPARE(matchesOf("level>=err"), QList<int>{ 0 });
+        QCOMPARE(matchesOf("level>=trace"), matchesOf("level>=verbose"));
+        // kRows has no Fatal row: check the fatal aliases on one.
+        const TestRow fatal { "", "1", "1", "Fatal", "Kernel", "oops",
+                              Severity::Fatal, "F Kernel: oops" };
+        const ColumnSnapshot fatalSnapshot = buildSnapshot({ fatal });
+        for (const char* alias : { "fatal", "crit", "critical", "panic" }) {
+            const QString name = QString::fromLatin1(alias);
+            for (const QString& text : { "level:" + name, "level>=" + name }) {
+                QueryError error;
+                auto query = CompiledQuery::compile(text, testSchema(),
+                                                    Qt::CaseInsensitive, {},
+                                                    &error, testCtx());
+                QVERIFY2(query, qPrintable(text));
+                QVERIFY2(query->evaluate(0, fatal.raw.toUtf8(), fatalSnapshot),
+                         qPrintable(text));
+            }
+            QCOMPARE(matchesOf("level:" + name), matchesOf("level:fatal"));
+            QCOMPARE(matchesOf("level<" + name), matchesOf("level<fatal"));
+        }
     }
 
     // kRows times: Jan 1 10:00, Jan 2 11:00, Jan 3 12:00, and one invalid.
