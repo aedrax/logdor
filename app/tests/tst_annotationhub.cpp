@@ -1,7 +1,10 @@
+#include "../src/annotationdialog.h"
 #include "../src/annotationhub.h"
 
 #include <logdor/LineIndexer.h>
 
+#include <QAbstractButton>
+#include <QButtonGroup>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -133,6 +136,27 @@ private slots:
         QVERIFY(!hub.hasFile());
         QVERIFY(hub.set().isEmpty());
         QCOMPARE(hub.lineText(0), QString());
+    }
+
+    void dialogKeepsCustomColor()
+    {
+        AnnotationDialog dialog;
+        QCOMPARE(dialog.color(), QString()); // "no color" by default
+
+        dialog.setColor(QStringLiteral("#ffcc00")); // not a preset
+        QCOMPARE(dialog.color(), QStringLiteral("#ffcc00"));
+
+        auto* group = dialog.findChild<QButtonGroup*>();
+        QVERIFY(group);
+        group->button(1)->click();
+        QCOMPARE(dialog.color(), AnnotationDialog::presetColors().at(1));
+
+        dialog.setColor(QStringLiteral("#ffcc00"));
+        group->button(0)->click(); // explicit "no color"
+        QCOMPARE(dialog.color(), QString());
+
+        dialog.setColor(AnnotationDialog::presetColors().at(2));
+        QCOMPARE(dialog.color(), AnnotationDialog::presetColors().at(2));
     }
 };
 

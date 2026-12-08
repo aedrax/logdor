@@ -32,6 +32,7 @@ private:
     QPlainTextEdit* m_noteEdit;
     QButtonGroup* m_colorGroup;
     QLineEdit* m_tagEdit;
+    QString m_customColor; // non-preset color, kept while no swatch is picked
 };
 
 #endif // ANNOTATIONDIALOG_H

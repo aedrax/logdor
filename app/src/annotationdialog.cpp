@@ -81,14 +81,27 @@ QString AnnotationDialog::note() const
 
 void AnnotationDialog::setColor(const QString& color)
 {
-    const int index = presetColors().indexOf(color);
-    if (auto* button = m_colorGroup->button(qMax(0, index)))
-        button->setChecked(true);
+    const int index = presetColors().indexOf(color, 0, Qt::CaseInsensitive);
+    if (index >= 0) {
+        m_customColor.clear();
+        if (auto* button = m_colorGroup->button(index))
+            button->setChecked(true);
+        return;
+    }
+    // Not a preset (imported, or set elsewhere): keep it rather than reset
+    // it to "no color"; no swatch is checked until the user picks one.
+    m_customColor = color;
+    m_colorGroup->setExclusive(false);
+    if (auto* checked = m_colorGroup->checkedButton())
+        checked->setChecked(false);
+    m_colorGroup->setExclusive(true);
 }
 
 QString AnnotationDialog::color() const
 {
     const int id = m_colorGroup->checkedId();
+    if (id < 0)
+        return m_customColor;
     return id > 0 ? presetColors().at(id) : QString();
 }
 
