@@ -38,8 +38,13 @@ bool grepFile(const FileSource& source, const Matcher& matcher,
             GrepMatch match;
             match.line = lineNo;
             match.offset = offset;
-            match.excerpt = QString::fromUtf8(
-                line.left(query.maxExcerptBytes));
+            // Back off to a UTF-8 lead byte so the cut never splits a
+            // character into U+FFFD.
+            qsizetype cut = qMin(query.maxExcerptBytes, line.size());
+            for (int i = 0; i < 3 && cut > 0 && cut < line.size()
+                 && (quint8(line[cut]) & 0xC0) == 0x80; ++i)
+                --cut;
+            match.excerpt = QString::fromUtf8(line.left(cut));
             result.matches.append(std::move(match));
         }
         ++lineNo;

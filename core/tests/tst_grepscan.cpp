@@ -118,6 +118,32 @@ private slots:
         QCOMPARE(results[0].matches[0].excerpt.size(), 40);
     }
 
+    void excerptDoesNotSplitUtf8()
+    {
+        QTemporaryDir dir;
+        // "needle " is 7 bytes, then 3-byte U+20AC: a 9-byte cap lands
+        // inside the euro sign; a 4-byte emoji is cut after its 2nd byte.
+        const QString path = writeFile(
+            dir, "utf8.log",
+            "needle \xE2\x82\xAC tail\n"
+            "needle \xF0\x9F\x98\x80 tail\n");
+        GrepQuery query;
+        query.pattern = QStringLiteral("needle");
+        query.maxExcerptBytes = 9;
+        const auto results = grepSync({ path }, query);
+        QCOMPARE(results.size(), 1);
+        QCOMPARE(results[0].matches.size(), 2);
+        QCOMPARE(results[0].matches[0].excerpt, QStringLiteral("needle "));
+        QCOMPARE(results[0].matches[1].excerpt, QStringLiteral("needle "));
+
+        // A cap that ends exactly on a character boundary keeps it.
+        query.maxExcerptBytes = 10;
+        const auto whole = grepSync({ path }, query);
+        QCOMPARE(whole[0].matches[0].excerpt,
+                 QString::fromUtf8("needle \xE2\x82\xAC"));
+        QVERIFY(!whole[0].matches[1].excerpt.contains(QChar(0xFFFD)));
+    }
+
     void emptyPatternIsNoOp()
     {
         QTemporaryDir dir;
