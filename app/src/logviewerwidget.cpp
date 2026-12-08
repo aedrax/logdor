@@ -557,6 +557,12 @@ void LogViewerWidget::applyFilter(const FilterOptions& options)
     } else {
         m_statusStrip->hide();
     }
+    if (m_tailExtractSplice >= 0) {
+        // A follow-mode tail extract for the previous filter is in flight;
+        // when it lands it would splice that filter's rows over this scan.
+        m_extractWatcher.cancel();
+        m_tailExtractSplice = -1;
+    }
     startScan();
 }
 
@@ -596,6 +602,9 @@ bool LogViewerWidget::ensureColumns(const QList<int>& columns, bool needsSeverit
     if (missing.isEmpty() && !severityMissing)
         return false;
     m_extractWatcher.cancel();
+    // A cancelled follow-mode tail extract must not make this full extract
+    // splice onto its cached head.
+    m_tailExtractSplice = -1;
     m_extractWatcher.setFuture(extractColumns(m_source, m_index, m_parser,
                                               missing, severityMissing,
                                               m_timeContext));
@@ -799,6 +808,16 @@ void LogViewerWidget::requestSort()
     if (m_sortColumn == 0) {
         // The No. column: natural or reversed-natural, no keys needed.
         startSort();
+        return;
+    }
+
+    if (m_tailExtractSplice >= 0) {
+        // Follow-mode tail work is in flight and the query's cached columns
+        // are short of the grown index: refilter in full, which re-sorts
+        // when its scan lands.
+        m_extractWatcher.cancel();
+        m_tailExtractSplice = -1;
+        applyFilter(m_lastOptions);
         return;
     }
 

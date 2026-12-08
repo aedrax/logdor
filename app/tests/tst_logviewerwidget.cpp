@@ -195,6 +195,62 @@ private slots:
         QCOMPARE(widget.model()->sourceLineForRow(2), qint64(4));
     }
 
+    void queryOnNewColumnDuringTailExtract()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "t.log",
+                             "01-01 10:00:00.000 100 1 E Tag: boom\n"
+                             "01-01 10:00:01.000 100 1 I Tag: fine\n");
+        LogViewerWidget widget;
+        widget.setParser(parserById(u"logcat"));
+        widget.setCoreSource(o.source, o.index);
+        widget.applyFilter(FilterOptions(QStringLiteral("level:error"), 0, 0,
+                                         Qt::CaseInsensitive, false,
+                                         /*queryMode=*/true));
+        QVERIFY(waitForScan(widget));
+
+        // Growth starts a tail extract; a query on a column that is not
+        // cached yet cancels it and must run as a plain full extract.
+        growFile(dir.filePath("t.log"), o,
+                 "01-01 10:00:02.000 100 1 W Tag: boom later\n", widget);
+        QSignalSpy applied(&widget, &LogViewerWidget::filterApplied);
+        widget.applyFilter(FilterOptions(QStringLiteral("message:later"), 0, 0,
+                                         Qt::CaseInsensitive, false,
+                                         /*queryMode=*/true));
+        QTRY_VERIFY_WITH_TIMEOUT(!applied.isEmpty(), 5000);
+        QTest::qWait(100); // let any stale tail work land
+        QCOMPARE(widget.model()->rowCount(), 1);
+        QCOMPARE(widget.model()->sourceLineForRow(0), qint64(2));
+    }
+
+    void textFilterDuringTailExtract()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "u.log",
+                             "01-01 10:00:00.000 100 1 E Tag: boom\n"
+                             "01-01 10:00:01.000 100 1 I Tag: fine\n");
+        LogViewerWidget widget;
+        widget.setParser(parserById(u"logcat"));
+        widget.setCoreSource(o.source, o.index);
+        widget.applyFilter(FilterOptions(QStringLiteral("level:error"), 0, 0,
+                                         Qt::CaseInsensitive, false,
+                                         /*queryMode=*/true));
+        QVERIFY(waitForScan(widget));
+
+        growFile(dir.filePath("u.log"), o,
+                 "01-01 10:00:02.000 100 1 E Tag: boom later\n", widget);
+        // A text filter needs no columns; the pending tail extract must not
+        // later splice the old query's rows over its result.
+        QSignalSpy applied(&widget, &LogViewerWidget::filterApplied);
+        widget.applyFilter(FilterOptions(QStringLiteral("fine"), 0, 0,
+                                         Qt::CaseInsensitive, false,
+                                         /*queryMode=*/false));
+        QTRY_VERIFY_WITH_TIMEOUT(!applied.isEmpty(), 5000);
+        QTest::qWait(100);
+        QCOMPARE(widget.model()->rowCount(), 1);
+        QCOMPARE(widget.model()->sourceLineForRow(0), qint64(1));
+    }
+
     void viewStateRoundTrip()
     {
         QTemporaryDir dir;
