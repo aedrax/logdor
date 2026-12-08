@@ -95,6 +95,27 @@ private slots:
         QCOMPARE(extended[1][2].toLongLong(), qint64(4));
     }
 
+    void idleAfterGrowthStaysQuiet()
+    {
+        QTemporaryDir dir;
+        const Opened o = openContent(dir, "idle.log", "one\n");
+        QVERIFY(o.source);
+
+        FollowController controller;
+        QSignalSpy extended(&controller, &FollowController::extended);
+        controller.start(o.path, o.source, o.index);
+
+        QVERIFY(appendToFile(o.path, "two\n"));
+        forceTick(controller);
+        QTRY_COMPARE_WITH_TIMEOUT(extended.count(), 1, 5000);
+
+        // The file did not change again: further ticks must stay idle.
+        forceTick(controller);
+        forceTick(controller);
+        QTest::qWait(200);
+        QCOMPARE(extended.count(), 1);
+    }
+
     void unterminatedTailInvalidatesItsLine()
     {
         QTemporaryDir dir;

@@ -93,5 +93,8 @@ void FollowController::onExtendFinished()
         return;
     }
     m_index = result.index;
+    // Track the size we have consumed, or every later idle tick would read
+    // as Grown again (and a truncation back into that range would be missed).
+    m_identity.size = m_index->fileSize();
     emit extended(std::move(source), result.index, m_pendingFirstNewLine);
 }
