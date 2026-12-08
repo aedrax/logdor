@@ -88,13 +88,14 @@ stale binaries fail to load instead of crashing.
 
 `<logfile>.logdor.json` (or `<appdata>/annotations/<hash>.logdor.json` when
 the log's directory is read-only). Versioned JSON; file identity =
-SHA-256 of the first 64 KiB (size stored outside the hash, so appended
-logs still match); each note anchors to the SHA-256 of its line's first
-256 bytes plus a display snippet. On load, anchors are verified
-off-thread; moved lines are found by a bounded nearest-first search
-(rotation's uniform shift is detected and fast-pathed); unmatched notes
-are flagged *orphaned*, never dropped. Merging (auto or File -> Import)
-is a union by UUID with last-write-wins by modification time.
+SHA-256 of the first min(size, 64 KiB) bytes (size stored outside the
+hash; a small file is hashed in full, so growth re-keys the fallback
+copy, which follow mode re-saves); each note anchors to the SHA-256 of
+its line's first 256 bytes plus a display snippet. On load, anchors are
+verified off-thread; moved lines are found by a bounded nearest-first
+search (rotation's uniform shift is detected and fast-pathed); unmatched
+notes are flagged *orphaned*, never dropped. Merging (auto or File ->
+Import) is a union by UUID with last-write-wins by modification time.
 
 ## Extending Logdor
 
