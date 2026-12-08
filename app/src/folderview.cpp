@@ -102,6 +102,7 @@ FolderView::FolderView(QWidget* parent)
 
 void FolderView::setFolder(const QString& dir)
 {
+    m_debounce->stop(); // a pending selection belongs to the old folder
     m_folder = QFileInfo(dir).canonicalFilePath();
     if (m_folder.isEmpty())
         m_folder = dir;

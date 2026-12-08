@@ -120,6 +120,27 @@ private slots:
         QTest::qWait(300);
         QCOMPARE(spy.count(), 1);
     }
+
+    void setFolderCancelsPendingDebounce()
+    {
+        QTemporaryDir dir;
+        populateFixture(dir);
+        QTemporaryDir other;
+        QVERIFY(touch(other.filePath("z.log")));
+
+        FolderView view;
+        view.setFolder(dir.path());
+        QTRY_COMPARE(view.files().size(), 4);
+        view.setCurrentFile(dir.filePath("a.log"));
+
+        // Start the debounce, then switch folders inside its window: the
+        // old folder's file must not be opened.
+        QSignalSpy spy(&view, &FolderView::fileActivated);
+        QTest::keyClick(view.treeView(), Qt::Key_Down);
+        view.setFolder(other.path());
+        QTest::qWait(300); // longer than the selection debounce
+        QCOMPARE(spy.count(), 0);
+    }
 };
 
 QTEST_MAIN(tst_FolderView)
