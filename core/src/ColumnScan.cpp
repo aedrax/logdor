@@ -6,6 +6,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <limits>
 
 namespace logdor {
 
@@ -34,6 +35,7 @@ ChunkShard scanChunk(const FileSource& source, const LineIndex& index,
     QByteArray scratch;
     const char* base = nullptr;
     quint64 baseOffset = 0;
+    quint64 avail = std::numeric_limits<quint64>::max(); // bytes read at base
     if (source.isContiguous()) {
         base = source.data();
     } else {
@@ -41,7 +43,8 @@ ChunkShard scanChunk(const FileSource& source, const LineIndex& index,
         const quint64 endOffset = end < index.lineCount()
             ? index.offsetOf(end) : index.fileSize();
         scratch.resize(qsizetype(endOffset - baseOffset));
-        source.readInto(baseOffset, scratch.data(), scratch.size());
+        avail = quint64(source.readInto(baseOffset, scratch.data(),
+                                        scratch.size()));
         base = scratch.constData();
     }
 
@@ -52,8 +55,13 @@ ChunkShard scanChunk(const FileSource& source, const LineIndex& index,
         // A truncated shard is fine - a cancelled scan discards everything.
         if ((line & 4095) == 0 && promise.isCanceled())
             return shard;
-        const QByteArrayView raw(base + (index.offsetOf(line) - baseOffset),
-                                 index.lengthOf(line));
+        // A short read (file shrank under us) leaves the rest of scratch
+        // unread: those lines parse as empty, keeping one row per line
+        // (mergeShards joins shards by position).
+        const quint64 rel = index.offsetOf(line) - baseOffset;
+        const qsizetype length = index.lengthOf(line);
+        const QByteArrayView raw = rel + quint64(length) <= avail
+            ? QByteArrayView(base + rel, length) : QByteArrayView();
         parser.parseLine(raw, row);
         for (int i = 0; i < columns.size(); ++i)
             shard.builders[i].append(row.fields[columns[i]], columnTypes[i]);

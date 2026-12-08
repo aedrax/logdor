@@ -125,6 +125,49 @@ private slots:
                      b->stringAt(line).toByteArray());
     }
 
+    // The file shrinks on disk after indexing: buffered reads come up short.
+    // Lines past the short read must not be parsed from uninitialized
+    // scratch - they get empty values, and every line still gets a row.
+    void bufferedShortReadYieldsEmptyRows()
+    {
+        QTemporaryDir dir;
+        const QByteArray corpus = logcatCorpus(300);
+        qputenv("LOGDOR_FORCE_BUFFERED", "1");
+        auto o = openContent(dir, "t.log", corpus);
+        QCOMPARE(o.source->mode(), FileSource::Mode::Buffered);
+        const quint64 keep = quint64(corpus.size() / 2);
+        QVERIFY(QFile::resize(dir.filePath("t.log"), qint64(keep)));
+
+        auto parser = parserById(u"logcat");
+        auto future = extractColumns(o.source, o.index, parser,
+                                     { LogcatParser::Message }, true, {}, 13);
+        future.waitForFinished();
+        const ColumnScanResult result = future.result();
+        const auto message = result.columns[LogcatParser::Message];
+        QVERIFY(message && result.severity);
+        QCOMPARE(message->lineCount(), o.index->lineCount());
+        QCOMPARE(qint64(result.severity->size()), o.index->lineCount());
+
+        ParsedRow row;
+        qint64 lost = 0;
+        for (qint64 line = 0; line < o.index->lineCount(); ++line) {
+            const quint64 start = o.index->offsetOf(line);
+            const qsizetype length = qsizetype(o.index->lengthOf(line));
+            if (start + quint64(length) > keep) {
+                ++lost;
+                QVERIFY2(message->stringAt(line).isEmpty(),
+                         qPrintable(QStringLiteral("line %1").arg(line)));
+                QCOMPARE((*result.severity)[size_t(line)], quint8(Severity::None));
+                continue;
+            }
+            parser->parseLine(QByteArrayView(corpus).sliced(qsizetype(start), length),
+                              row);
+            QCOMPARE(QString::fromUtf8(message->stringAt(line)),
+                     row.fields[LogcatParser::Message]);
+        }
+        QVERIFY(lost > 100);
+    }
+
     void emptyFileYieldsEmptyColumns()
     {
         QTemporaryDir dir;

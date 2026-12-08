@@ -8,6 +8,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <limits>
 
 namespace logdor {
 
@@ -26,6 +27,7 @@ std::vector<qint32> scanRange(const FileSource& source, const LineIndex& index,
     QByteArray scratch;
     const char* base = nullptr;
     quint64 baseOffset = 0;
+    quint64 avail = std::numeric_limits<quint64>::max(); // bytes read at base
     if (source.isContiguous()) {
         base = source.data();
     } else {
@@ -33,13 +35,18 @@ std::vector<qint32> scanRange(const FileSource& source, const LineIndex& index,
         const quint64 endOffset = end < index.lineCount()
             ? index.offsetOf(end) : index.fileSize();
         scratch.resize(qsizetype(endOffset - baseOffset));
-        source.readInto(baseOffset, scratch.data(), scratch.size());
+        avail = quint64(source.readInto(baseOffset, scratch.data(),
+                                        scratch.size()));
         base = scratch.constData();
     }
 
     for (qint64 line = first; line < end; ++line) {
-        const QByteArrayView raw(base + (index.offsetOf(line) - baseOffset),
-                                 index.lengthOf(line));
+        // A short read (file shrank under us): the rest is not data.
+        const quint64 rel = index.offsetOf(line) - baseOffset;
+        const qsizetype length = index.lengthOf(line);
+        if (rel + quint64(length) > avail)
+            break;
+        const QByteArrayView raw(base + rel, length);
         bool match;
         if (filter.fieldQuery) {
             // Query mode: the compiled query replaces the plain text match.

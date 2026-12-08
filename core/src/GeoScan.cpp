@@ -7,6 +7,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <limits>
 
 namespace logdor {
 
@@ -122,6 +123,7 @@ std::vector<GeoPoint> scanRange(const FileSource& source, const LineIndex& index
     QByteArray scratch;
     const char* base = nullptr;
     quint64 baseOffset = 0;
+    quint64 avail = std::numeric_limits<quint64>::max(); // bytes read at base
     if (source.isContiguous()) {
         base = source.data();
     } else {
@@ -129,7 +131,8 @@ std::vector<GeoPoint> scanRange(const FileSource& source, const LineIndex& index
         const quint64 endOffset = end < index.lineCount()
             ? index.offsetOf(end) : index.fileSize();
         scratch.resize(qsizetype(endOffset - baseOffset));
-        source.readInto(baseOffset, scratch.data(), scratch.size());
+        avail = quint64(source.readInto(baseOffset, scratch.data(),
+                                        scratch.size()));
         base = scratch.constData();
     }
 
@@ -137,8 +140,12 @@ std::vector<GeoPoint> scanRange(const FileSource& source, const LineIndex& index
         // Regex per line is slow relative to filtering; honor cancel often.
         if ((line & 4095) == 0 && promise.isCanceled())
             return points;
-        const QByteArrayView raw(base + (index.offsetOf(line) - baseOffset),
-                                 index.lengthOf(line));
+        // A short read (file shrank under us): the rest is not data.
+        const quint64 rel = index.offsetOf(line) - baseOffset;
+        const qsizetype length = index.lengthOf(line);
+        if (rel + quint64(length) > avail)
+            break;
+        const QByteArrayView raw(base + rel, length);
         double lat = 0.0, lon = 0.0;
         if (parseCoordinates(raw, &lat, &lon))
             points.push_back({ qint32(line), lat, lon });

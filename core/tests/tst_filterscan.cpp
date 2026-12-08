@@ -220,6 +220,36 @@ private slots:
         compareToReference(mapped, f, 3);
     }
 
+    // The file shrinks on disk after indexing: buffered reads come up short.
+    // Lines past the short read must not be matched against uninitialized
+    // scratch bytes.
+    void bufferedShortReadDropsLostLines()
+    {
+        QTemporaryDir dir;
+        const QByteArray corpus = mixedCorpus(400);
+        qputenv("LOGDOR_FORCE_BUFFERED", "1");
+        auto o = openContent(dir, "t.log", corpus);
+        QCOMPARE(o.source->mode(), FileSource::Mode::Buffered);
+        const quint64 keep = quint64(corpus.size() / 2);
+        QVERIFY(QFile::resize(dir.filePath("t.log"), qint64(keep)));
+
+        qint64 intact = 0;
+        while (intact < o.index->lineCount()
+               && o.index->offsetOf(intact) + o.index->lengthOf(intact) <= keep)
+            ++intact;
+        QVERIFY(intact > 0 && intact < o.index->lineCount());
+
+        // Inverted search for a term no line has: every intact line matches,
+        // and nothing past the truncation may.
+        LineFilter f;
+        f.query = "zzz-not-present";
+        f.invert = true;
+        const auto result = runScan(o, f, 13);
+        QCOMPARE(result.rows.size(), intact);
+        for (qint64 row = 0; row < result.rows.size(); ++row)
+            QCOMPARE(result.rows.sourceLine(row), row);
+    }
+
     void crlfLinesMatchWithoutCr()
     {
         QTemporaryDir dir;
