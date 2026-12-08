@@ -23,6 +23,9 @@ void LogTableModel::setSource(std::shared_ptr<FileSource> source,
     m_schema = m_parser ? m_parser->schema() : QList<FieldSchema>();
     m_rows = m_index ? RowSet::all(m_index->lineCount()) : RowSet();
     m_cache.clear();
+    // A sort order indexes the old row set; it must not outlive it.
+    m_order.clear();
+    m_inverse.clear();
     endResetModel();
 }
 

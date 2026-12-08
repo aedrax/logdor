@@ -166,6 +166,23 @@ private slots:
         QCOMPARE(model.sourceLineForRow(0), qint64(1));
     }
 
+    void newSourceDropsRowOrder()
+    {
+        QTemporaryDir dir;
+        auto big = openContent(dir, "big.log", QByteArray("a\nb\nc\nd\n"));
+        auto small = openContent(dir, "small.log", QByteArray("x\ny\n"));
+        LogTableModel model;
+        model.setSource(big.source, big.index, parserById(u"plaintext"));
+        model.setRowOrder({ 3, 2, 1, 0 });
+
+        // A sort order of the old file must not index into the new one.
+        model.setSource(small.source, small.index, parserById(u"plaintext"));
+        QVERIFY(!model.hasRowOrder());
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.sourceLineForRow(0), qint64(0));
+        QCOMPARE(model.rowForSourceLine(1), 1);
+    }
+
     void annotationRoles()
     {
         QTemporaryDir dir;
