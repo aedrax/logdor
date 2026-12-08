@@ -251,6 +251,24 @@ private slots:
         QCOMPARE(widget.model()->sourceLineForRow(0), qint64(1));
     }
 
+    void selectionFromOutsideIsNormalized()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "s.log", "a\nb\nc\nd\ne\n");
+        LogViewerWidget widget;
+        widget.setParser(parserById(u"plaintext"));
+        widget.setCoreSource(o.source, o.index);
+        widget.applyFilter(FilterOptions());
+        QVERIFY(waitForScan(widget));
+
+        // A plugin may send lines unsorted or repeated; one contiguous run
+        // must stay one run (one note, not several).
+        widget.selectSourceLines({ 3, 1, 2, 2 });
+        const QJsonArray saved
+            = widget.saveViewState().value(QLatin1String("selection")).toArray();
+        QCOMPARE(saved, QJsonArray({ 1, 2, 3 }));
+    }
+
     void viewStateRoundTrip()
     {
         QTemporaryDir dir;

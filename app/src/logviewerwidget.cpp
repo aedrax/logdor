@@ -20,6 +20,19 @@
 
 using namespace logdor;
 
+namespace {
+
+// m_lastSelection is kept sorted and unique: the note menu builds its runs
+// from it, and lines from plugins or saved state carry no such promise.
+QList<int> normalizedSelection(QList<int> lines)
+{
+    std::sort(lines.begin(), lines.end());
+    lines.erase(std::unique(lines.begin(), lines.end()), lines.end());
+    return lines;
+}
+
+} // namespace
+
 LogViewerWidget::LogViewerWidget(QWidget* parent)
     : QWidget(parent)
     , m_view(new QTableView(this))
@@ -928,7 +941,7 @@ void LogViewerWidget::restoreViewState(const QJsonObject& state)
     for (const QJsonValue& line : lines)
         selection.append(line.toInt());
     // restoreSelectionSilently() re-applies this after every row-set swap.
-    m_lastSelection = selection;
+    m_lastSelection = normalizedSelection(std::move(selection));
 
     m_pendingScrollLine =
         qint64(state.value(QLatin1String("firstVisibleLine")).toDouble(-1));
@@ -1054,6 +1067,6 @@ void LogViewerWidget::selectSourceLines(const QList<int>& sourceLines)
     if (firstRow >= 0)
         m_view->scrollTo(m_model->index(firstRow, 0),
                          QAbstractItemView::PositionAtCenter);
-    m_lastSelection = sourceLines;
+    m_lastSelection = normalizedSelection(sourceLines);
     m_syncing = false;
 }
