@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Logdor VERSION 1.1.0 LANGUAGES CXX)
+project(Logdor VERSION 1.1.1 LANGUAGES CXX)
 
 # The only place for the version. The code reads it as LOGDOR_VERSION.
 add_compile_definitions(LOGDOR_VERSION="${PROJECT_VERSION}")
