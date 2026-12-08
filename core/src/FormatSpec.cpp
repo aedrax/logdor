@@ -164,6 +164,8 @@ std::optional<FormatSpec> parseFormatSpec(const QByteArray& json,
             return fail(QStringLiteral(
                 "severity.capture: named group '%1' not found in pattern")
                             .arg(spec.severityCapture));
+        if (sev.contains(u"map") && !sev.value(u"map").isObject())
+            return fail(QStringLiteral("severity.map: must be an object"));
         const QJsonObject map = sev.value(u"map").toObject();
         for (auto it = map.begin(); it != map.end(); ++it) {
             const auto severity = severityFromString(it.value().toString());

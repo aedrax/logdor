@@ -238,6 +238,7 @@ Common errors:
 | `fields[i].timeFormat: only valid on datetime fields` | Add `"type": "datetime"` or remove `timeFormat`. |
 | `fields[i].type: unknown value 'x'` / `fields[i].hint: unknown value 'x'` | Use one of the values listed above. |
 | `severity.map['x']: unknown severity 'y'` | Use one of the severity names listed above. |
+| `severity.map: must be an object` | Write `map` as `{ "value": "severity", ... }`, not an array or string. |
 | `specificity: must be in (0, 1]` | Use a number greater than 0 and at most 1. |
 
 *Save as Format* in the Custom Format Viewer runs the same checks and

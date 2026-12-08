@@ -168,6 +168,11 @@ private slots:
             "                \"fields\":[{\"name\":\"M\",\"capture\":\"m\",\"hint\":\"message\"}],\n"
             "                \"severity\":{\"capture\":\"m\",\"map\":{\"a\":\"loud\"}}}")
             << QString("unknown severity 'loud'");
+        QTest::newRow("severity-map-not-object")
+            << QByteArray("{\"id\":\"x\",\"displayName\":\"x\",\"pattern\":\"(?<m>.*)\",\n"
+            "                \"fields\":[{\"name\":\"M\",\"capture\":\"m\",\"hint\":\"message\"}],\n"
+            "                \"severity\":{\"capture\":\"m\",\"map\":[\"E\",\"error\"]}}")
+            << QString("severity.map: must be an object");
         QTest::newRow("bad-specificity")
             << QByteArray("{\"id\":\"x\",\"displayName\":\"x\",\"pattern\":\"(?<m>.*)\",\n"
             "                \"fields\":[{\"name\":\"M\",\"capture\":\"m\",\"hint\":\"message\"}],\n"
