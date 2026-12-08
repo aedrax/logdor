@@ -72,6 +72,7 @@ LogcatViewer::LogcatViewer(QObject* parent)
         if (m_tagScanWatcher.future().isCanceled()
             || m_tagScanWatcher.future().resultCount() == 0)
             return;
+        m_tagScanPending = false;
         const QString current = m_tagComboBox->currentText();
         m_tagComboBox->clear();
         m_tagComboBox->addItems(m_tagScanWatcher.future().result());
@@ -296,6 +297,7 @@ void LogcatViewer::setCoreSource(std::shared_ptr<logdor::FileSource> source,
                                  std::shared_ptr<const logdor::LineIndex> index)
 {
     m_tagScanWatcher.cancel();
+    m_tagScanPending = false;
     m_source = std::move(source);
     m_index = std::move(index);
     m_viewer->setCoreSource(m_source, m_index);
@@ -304,7 +306,36 @@ void LogcatViewer::setCoreSource(std::shared_ptr<logdor::FileSource> source,
         startTagSuggestionScan();
 }
 
-void LogcatViewer::startTagSuggestionScan()
+void LogcatViewer::coreSourceExtended(std::shared_ptr<logdor::FileSource> source,
+                                      std::shared_ptr<const logdor::LineIndex> index,
+                                      qint64 firstNewLine)
+{
+    if (!m_source || !m_index || !source || !index) {
+        setCoreSource(std::move(source), std::move(index));
+        return;
+    }
+    m_source = source;
+    m_index = index;
+    m_viewer->extendCoreSource(std::move(source), std::move(index),
+                               firstNewLine);
+
+    // Keep the suggestions and the tag selection; add tags from new lines
+    // that still fall under the suggestion cap.
+    // A pending flag, not isRunning(): a finished scan whose result is not
+    // delivered yet would be cancelled by the restart below and lost.
+    firstNewLine = std::max<qint64>(0, firstNewLine);
+    if (m_tagScanPending) {
+        startTagSuggestionScan(); // restart over the grown file
+    } else if (firstNewLine < kTagSuggestionLineCap) {
+        QStringList known;
+        for (int i = 0; i < m_tagComboBox->count(); ++i)
+            known.append(m_tagComboBox->itemText(i));
+        startTagSuggestionScan(firstNewLine, known);
+    }
+}
+
+void LogcatViewer::startTagSuggestionScan(qint64 firstLine,
+                                          const QStringList& known)
 {
     // Suggestions come from the first 100k lines, off-thread - full-file tag
     // enumeration contradicts the lazy architecture; any tag can still be
@@ -312,12 +343,13 @@ void LogcatViewer::startTagSuggestionScan()
     auto source = m_source;
     auto index = m_index;
     auto parser = m_parser;
+    m_tagScanPending = true;
     m_tagScanWatcher.setFuture(QtConcurrent::run(
-        [source, index, parser](QPromise<QStringList>& promise) {
+        [source, index, parser, firstLine, known](QPromise<QStringList>& promise) {
             const qint64 cap = qMin(index->lineCount(), kTagSuggestionLineCap);
-            QSet<QString> tags;
+            QSet<QString> tags(known.begin(), known.end());
             logdor::ParsedRow row;
-            for (qint64 line = 0; line < cap; ++line) {
+            for (qint64 line = firstLine; line < cap; ++line) {
                 if ((line & 1023) == 0 && promise.isCanceled())
                     return;
                 const QByteArray raw = source->read(index->offsetOf(line),

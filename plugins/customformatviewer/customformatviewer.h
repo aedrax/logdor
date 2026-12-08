@@ -35,6 +35,9 @@ public:
 
     void setCoreSource(std::shared_ptr<logdor::FileSource> source,
                        std::shared_ptr<const logdor::LineIndex> index) override;
+    void coreSourceExtended(std::shared_ptr<logdor::FileSource> source,
+                            std::shared_ptr<const logdor::LineIndex> index,
+                            qint64 firstNewLine) override;
 
     void setAnnotationHub(AnnotationHub* hub) override
     {

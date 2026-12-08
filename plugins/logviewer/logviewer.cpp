@@ -148,6 +148,26 @@ void LogViewer::setCoreSource(std::shared_ptr<logdor::FileSource> source,
         applyFormatSelection(comboIndex);
 }
 
+void LogViewer::coreSourceExtended(std::shared_ptr<logdor::FileSource> source,
+                                   std::shared_ptr<const logdor::LineIndex> index,
+                                   qint64 firstNewLine)
+{
+    // While the file is shorter than detection's sample, growth can still
+    // change the detected format (or a file-derived header): take the full
+    // path. Past that, keep the parser and extend incrementally, so sorting,
+    // constraints and the selection survive each append.
+    constexpr qint64 kDetectSampleLines = 200; // detectFormat's default
+    if (!m_source || !m_index || !source || !index
+        || m_index->lineCount() < kDetectSampleLines) {
+        setCoreSource(std::move(source), std::move(index));
+        return;
+    }
+    m_source = source;
+    m_index = index;
+    m_viewer->extendCoreSource(std::move(source), std::move(index),
+                               firstNewLine);
+}
+
 void LogViewer::setFilter(const FilterOptions& options)
 {
     m_lastFilter = options;

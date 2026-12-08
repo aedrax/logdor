@@ -36,6 +36,9 @@ public:
 
     void setCoreSource(std::shared_ptr<logdor::FileSource> source,
                        std::shared_ptr<const logdor::LineIndex> index) override;
+    void coreSourceExtended(std::shared_ptr<logdor::FileSource> source,
+                            std::shared_ptr<const logdor::LineIndex> index,
+                            qint64 firstNewLine) override;
 
     void setAnnotationHub(AnnotationHub* hub) override
     {
@@ -62,7 +65,9 @@ private:
     // Rebuilds the level/tag predicate and (unless told otherwise) re-runs
     // the filter scan.
     void updatePredicate(bool refilter = true);
-    void startTagSuggestionScan();
+    // Suggestions from lines [firstLine, cap), merged with @p known.
+    void startTagSuggestionScan(qint64 firstLine = 0,
+                                const QStringList& known = {});
 
     QWidget* m_container;
     QVBoxLayout* m_layout;
@@ -82,6 +87,7 @@ private:
     std::shared_ptr<logdor::FileSource> m_source;
     std::shared_ptr<const logdor::LineIndex> m_index;
     QFutureWatcher<QStringList> m_tagScanWatcher;
+    bool m_tagScanPending = false; // a started tag scan's result is still due
     bool m_restoring = false; // batches predicate updates during restore
 };
 

@@ -268,6 +268,14 @@ void CustomFormatViewer::setCoreSource(std::shared_ptr<logdor::FileSource> sourc
     m_viewer->setCoreSource(std::move(source), std::move(index));
 }
 
+void CustomFormatViewer::coreSourceExtended(
+    std::shared_ptr<logdor::FileSource> source,
+    std::shared_ptr<const logdor::LineIndex> index, qint64 firstNewLine)
+{
+    m_viewer->extendCoreSource(std::move(source), std::move(index),
+                               firstNewLine);
+}
+
 void CustomFormatViewer::setFilter(const FilterOptions& options)
 {
     m_lastFilter = options;

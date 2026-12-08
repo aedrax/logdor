@@ -175,6 +175,13 @@ private:
     // Follow-mode extension in flight: which splice line the pending tail
     // scan/extract serves; -1 = none. Pinned = keep the view at the bottom.
     qint64 m_tailScanSplice = -1;
+    // A full filter scan was started and its rows are not in the model yet.
+    bool m_fullScanPending = false;
+    // Follow-mode growth that arrived while a full filter pass was running;
+    // applied as a tail update once that pass lands (see extendCoreSource).
+    std::shared_ptr<logdor::FileSource> m_deferredSource;
+    std::shared_ptr<const logdor::LineIndex> m_deferredIndex;
+    qint64 m_deferredFirstNewLine = -1;
     qint64 m_tailExtractSplice = -1;
     bool m_pinnedForExtend = false;
     int m_sortColumn = -1; // view column (0 = No.), -1 = unsorted

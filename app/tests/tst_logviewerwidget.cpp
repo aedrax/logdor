@@ -251,6 +251,50 @@ private slots:
         QCOMPARE(widget.model()->sourceLineForRow(0), qint64(1));
     }
 
+    void growthDuringFullScanKeepsNewFilter_data()
+    {
+        QTest::addColumn<QString>("first");
+        QTest::addColumn<QString>("second");
+        QTest::addColumn<bool>("queryMode");
+        QTest::newRow("text") << "boom" << "fine" << false;
+        QTest::newRow("query") << "level:error" << "level:info" << true;
+    }
+
+    void growthDuringFullScanKeepsNewFilter()
+    {
+        QFETCH(QString, first);
+        QFETCH(QString, second);
+        QFETCH(bool, queryMode);
+        QTemporaryDir dir;
+        auto o = openContent(dir, "g.log",
+                             "01-01 10:00:00.000 100 1 E Tag: boom\n"
+                             "01-01 10:00:01.000 100 1 I Tag: fine\n"
+                             "01-01 10:00:02.000 100 1 E Tag: boom\n");
+        LogViewerWidget widget;
+        widget.setParser(parserById(u"logcat"));
+        widget.setCoreSource(o.source, o.index);
+        const auto options = [&](const QString& q) {
+            return FilterOptions(q, 0, 0, Qt::CaseInsensitive, false, queryMode);
+        };
+        widget.applyFilter(options(first));
+        QVERIFY(waitForScan(widget));
+        QCOMPARE(widget.model()->rowCount(), 2);
+
+        // The new filter's full scan is still in flight when growth lands.
+        widget.applyFilter(options(second));
+        const auto grown = growFile(dir.filePath("g.log"), o,
+                 "01-01 10:00:03.000 100 1 I Tag: fine again\n", widget);
+        // A second growth before the scan lands merges with the first.
+        growFile(dir.filePath("g.log"), grown,
+                 "01-01 10:00:04.000 100 1 E Tag: boom\n"
+                 "01-01 10:00:05.000 100 1 I Tag: fine thrice\n", widget);
+        QTest::qWait(300);
+        QTRY_COMPARE_WITH_TIMEOUT(widget.model()->rowCount(), 3, 5000);
+        QCOMPARE(widget.model()->sourceLineForRow(0), qint64(1));
+        QCOMPARE(widget.model()->sourceLineForRow(1), qint64(3));
+        QCOMPARE(widget.model()->sourceLineForRow(2), qint64(5));
+    }
+
     void selectionFromOutsideIsNormalized()
     {
         QTemporaryDir dir;

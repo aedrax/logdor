@@ -82,6 +82,42 @@ private slots:
         emit m_combo->activated(0);
     }
 
+    void sortSurvivesFollowGrowth()
+    {
+        QByteArray content;
+        for (int i = 0; i < 300; ++i)
+            content += "line " + QByteArray::number(i) + "\n";
+        const QString path = m_dir.filePath("grow.log");
+        const Opened o = openContent(path, content);
+        m_plugin->setCoreSource(o.source, o.index);
+        m_plugin->setFilter(FilterOptions());
+        QTRY_COMPARE_WITH_TIMEOUT(m_model->rowCount(), 300, 5000);
+
+        // No. column, clicked twice: descending.
+        auto* header = m_viewer->findChild<QTableView*>()->horizontalHeader();
+        emit header->sectionClicked(0);
+        emit header->sectionClicked(0);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            m_model->data(m_model->index(0, 0)).toString(),
+            QStringLiteral("300"), 5000);
+
+        {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Append));
+            f.write("line 300\nline 301\n");
+        }
+        auto grown = FileSource::open(path);
+        auto future = extendLineIndex(grown, o.index);
+        future.waitForFinished();
+        m_plugin->coreSourceExtended(grown, future.result().index, 300);
+
+        // Still descending, now over the grown file.
+        QTRY_COMPARE_WITH_TIMEOUT(m_model->rowCount(), 302, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            m_model->data(m_model->index(0, 0)).toString(),
+            QStringLiteral("302"), 5000);
+    }
+
 private:
     QTemporaryDir m_dir;
     PluginInterface* m_plugin = nullptr;

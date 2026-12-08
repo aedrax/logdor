@@ -150,6 +150,10 @@ void LogViewerWidget::setCoreSource(std::shared_ptr<FileSource> source,
     m_sortAfterExtract = false;
     m_tailScanSplice = -1;
     m_tailExtractSplice = -1;
+    m_fullScanPending = false;
+    m_deferredSource.reset();
+    m_deferredIndex.reset();
+    m_deferredFirstNewLine = -1;
     m_pinnedForExtend = false;
     m_sortColumn = -1;
     clearSortIndicator();
@@ -180,9 +184,26 @@ void LogViewerWidget::extendCoreSource(std::shared_ptr<FileSource> source,
     }
     firstNewLine = std::max<qint64>(0, firstNewLine);
 
+    // A new filter's full pass (its extract, then its scan) is running over
+    // the previous snapshot. Let it finish and apply this growth after it
+    // lands: restarting it on every tick could starve it on a big, busy file,
+    // and a tail scan now would append to the previous filter's rows.
+    const bool fullPassRunning = m_fullScanPending
+        || (m_scanAfterExtract && !m_extractWatcher.future().isCanceled());
+    if (fullPassRunning && m_tailScanSplice < 0 && m_tailExtractSplice < 0
+        && m_sortColumn < 0 && !m_pendingRestore) {
+        m_deferredFirstNewLine = m_deferredIndex
+            ? std::min(m_deferredFirstNewLine, firstNewLine)
+            : firstNewLine;
+        m_deferredSource = std::move(source);
+        m_deferredIndex = std::move(index);
+        return;
+    }
+
     // If an earlier extension's tail work never landed, the visible rows lag
     // more than one splice behind - a fresh full filter is the simple truth.
-    const bool interrupted = m_tailScanSplice >= 0 || m_tailExtractSplice >= 0;
+    const bool interrupted = m_tailScanSplice >= 0 || m_tailExtractSplice >= 0
+        || fullPassRunning;
     m_scanWatcher.cancel();
     m_extractWatcher.cancel();
     m_tailScanSplice = -1;
@@ -712,6 +733,7 @@ void LogViewerWidget::startScan()
 {
     m_scanWatcher.cancel();
     m_tailScanSplice = -1;
+    m_fullScanPending = true;
 
     LineFilter filter = buildLineFilter();
     m_scanWatcher.setFuture(scanFilter(m_source, m_index, std::move(filter)));
@@ -763,6 +785,7 @@ void LogViewerWidget::onScanFinished()
         return;
     }
 
+    m_fullScanPending = false;
     m_syncing = true;
     m_model->setRowSet(result.rows); // clears any sort order
     m_syncing = false;
@@ -783,6 +806,14 @@ void LogViewerWidget::onScanFinished()
 
     refreshHistogram();
     emit filterApplied(result.matchCount, result.elapsedMs);
+
+    if (m_deferredIndex) {
+        // Growth that arrived during this pass: apply it as a tail update.
+        auto source = std::exchange(m_deferredSource, nullptr);
+        auto index = std::exchange(m_deferredIndex, nullptr);
+        const qint64 firstNewLine = std::exchange(m_deferredFirstNewLine, -1);
+        extendCoreSource(std::move(source), std::move(index), firstNewLine);
+    }
 }
 
 //=== Sorting =================================================================
