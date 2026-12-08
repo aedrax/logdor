@@ -362,7 +362,16 @@ void FilterToolbar::showSavedQueriesMenu()
                 [this, options = saved.options]() {
                     // The no-debounce pattern: silently, then one shot.
                     setOptionsSilently(options);
-                    m_timeRangeTerms.clear(); // a preset replaces everything
+                    // A preset replaces everything; adopt its @time terms so
+                    // the range picker can still replace or clear them.
+                    m_timeRangeTerms.clear();
+                    if (options.inQueryMode) {
+                        static const QRegularExpression timeTerm(QStringLiteral(
+                            R"re(@time(?:>=|<=)(?:"(?:[^"\\]|\\.)*"|[^\s()"]+))re"));
+                        for (auto it = timeTerm.globalMatch(options.query);
+                             it.hasNext();)
+                            m_timeRangeTerms << it.next().captured(0);
+                    }
                     emitFilterChanged();
                 });
     }
