@@ -75,6 +75,27 @@ void AnnotationHub::onReanchorFinished()
     emit reanchorFinished(result.verified, result.reanchored, result.orphaned);
 }
 
+bool AnnotationHub::extendFile(std::shared_ptr<logdor::FileSource> source,
+                               std::shared_ptr<const logdor::LineIndex> index)
+{
+    if (!m_source)
+        return false;
+    m_source = std::move(source);
+    m_index = std::move(index);
+
+    constexpr quint32 kPrefixCap = 64 * 1024; // see computeFileIdentity()
+    if (m_identity.prefixLength >= kPrefixCap) {
+        m_identity.size = m_source->size(); // the hashed prefix is fixed now
+        return false;
+    }
+    const logdor::FileIdentity grown = logdor::computeFileIdentity(*m_source);
+    const bool changed = grown.prefixSha256 != m_identity.prefixSha256;
+    m_identity = grown;
+    if (changed && !m_set.isEmpty())
+        m_set.markDirty(); // re-save under the new identity
+    return changed;
+}
+
 QString AnnotationHub::lineText(qint64 line) const
 {
     if (!m_source || !m_index || line < 0 || line >= m_index->lineCount())

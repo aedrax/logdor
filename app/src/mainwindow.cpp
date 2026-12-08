@@ -774,6 +774,7 @@ bool MainWindow::openFile(const QString& fileName)
 
     // Save the outgoing file's notes before anything else can fail.
     flushAnnotationSave();
+    m_staleAnnotationFallback.clear();
     m_annotationHub->clear();
     m_currentFileName.clear();
     updateNoteCount();
@@ -970,7 +971,18 @@ void MainWindow::onFollowExtended(std::shared_ptr<logdor::FileSource> source,
     // place; the old mapping stays alive for any straggling readers.
     m_fileSource = source;
     m_lineIndex = index;
-    m_annotationHub->extendFile(source, index);
+    const QString oldFallback =
+        annotationFallbackPath(m_annotationHub->identity());
+    if (m_annotationHub->extendFile(source, index)
+        && (!m_staleAnnotationFallback.isEmpty() || QFile::exists(oldFallback))) {
+        // A small file's identity grew with it: re-save so the fallback copy
+        // lands under the key the next open will look up. (A sidecar next to
+        // the log is found by path; it needs no re-save per append.)
+        if (m_staleAnnotationFallback.isEmpty())
+            m_staleAnnotationFallback = oldFallback;
+        if (m_annotationHub->isDirty() && !m_annotationSaveTimer->isActive())
+            m_annotationSaveTimer->start();
+    }
     m_pluginManager->extendCoreSource(std::move(source), std::move(index),
                                       firstNewLine);
     ui->statusbar->showMessage(tr("Following - %L1 lines")
@@ -1061,6 +1073,7 @@ QString MainWindow::flushAnnotationSave()
 
     if (writeTo(annotationSidecarPath())) {
         m_annotationHub->clearDirty();
+        m_staleAnnotationFallback.clear();
         return annotationSidecarPath();
     }
     // The log's directory isn't writable: keep notes in the app data dir,
@@ -1069,6 +1082,11 @@ QString MainWindow::flushAnnotationSave()
     QDir().mkpath(QFileInfo(fallback).absolutePath());
     if (writeTo(fallback)) {
         m_annotationHub->clearDirty();
+        // Only after the new copy is on disk: the old key no longer matches.
+        if (!m_staleAnnotationFallback.isEmpty()
+            && m_staleAnnotationFallback != fallback)
+            QFile::remove(m_staleAnnotationFallback);
+        m_staleAnnotationFallback.clear();
         ui->statusbar->showMessage(
             tr("Log directory is not writable; notes saved to %1").arg(fallback),
             5000);

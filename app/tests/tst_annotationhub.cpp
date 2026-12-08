@@ -217,6 +217,34 @@ private slots:
         QVERIFY(hub.set().isEmpty());
     }
 
+    void extendFileRefreshesIdentityOfSmallFile()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "a.log", "alpha\nbravo\n");
+        AnnotationHub hub;
+        hub.beginFile(o.source, o.index, {});
+        QVERIFY(!hub.addAnnotation(0, 0, QStringLiteral("note")).isNull());
+        hub.clearDirty();
+        const FileIdentity before = hub.identity();
+
+        QFile f(dir.filePath("a.log"));
+        QVERIFY(f.open(QIODevice::Append));
+        f.write("charlie\n");
+        f.close();
+        auto grown = FileSource::open(dir.filePath("a.log"));
+        auto future = buildLineIndex(grown);
+        future.waitForFinished();
+        // MainWindow re-saves under the new key when this reports a change.
+        QVERIFY(hub.extendFile(grown, future.result().index));
+        QVERIFY(hub.isDirty());
+
+        const FileIdentity expected = computeFileIdentity(*grown);
+        QCOMPARE(hub.identity().size, expected.size);
+        QCOMPARE(hub.identity().prefixLength, expected.prefixLength);
+        QCOMPARE(hub.identity().prefixSha256, expected.prefixSha256);
+        QVERIFY(hub.identity().prefixSha256 != before.prefixSha256);
+    }
+
     void dialogKeepsCustomColor()
     {
         AnnotationDialog dialog;

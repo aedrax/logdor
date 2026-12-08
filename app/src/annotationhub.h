@@ -36,15 +36,11 @@ public:
     void startReanchor();
 
     /// Follow mode: the SAME file grew - swap the pointers. Anchors stay
-    /// valid (lines only appended) and identity is size-independent.
-    void extendFile(std::shared_ptr<logdor::FileSource> source,
-                    std::shared_ptr<const logdor::LineIndex> index)
-    {
-        if (!m_source)
-            return;
-        m_source = std::move(source);
-        m_index = std::move(index);
-    }
+    /// valid (lines only appended). The identity's prefix hash covers
+    /// min(size, 64 KiB), so a small file's identity changes as it grows;
+    /// returns true when it did (the fallback save key moved).
+    bool extendFile(std::shared_ptr<logdor::FileSource> source,
+                    std::shared_ptr<const logdor::LineIndex> index);
 
     const logdor::AnnotationSet& set() const { return m_set; }
     const logdor::FileIdentity& identity() const { return m_identity; }

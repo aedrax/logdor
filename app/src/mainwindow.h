@@ -152,6 +152,9 @@ private:
     QAction* m_followAction = nullptr;
     bool m_refollowAfterLoad = false; // rotation reload keeps following
     QTimer* m_annotationSaveTimer = nullptr;
+    // Fallback file keyed on the identity before follow growth changed it;
+    // removed once the notes are saved under the new key.
+    QString m_staleAnnotationFallback;
     QTimer* m_settingsSaveTimer = nullptr;
     QLabel* m_noteCountLabel = nullptr;
     FilterOptions m_filterOptions;
