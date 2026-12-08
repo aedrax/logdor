@@ -614,9 +614,11 @@ void MainWindow::openFileAtLine(const QString& fileName, qint64 line)
             QVariant::fromValue(QList<int> { int(line) }));
         return;
     }
-    m_pendingJumpLine = line;
     if (!openFile(fileName))
-        m_pendingJumpLine = -1;
+        return;
+    // Set after openFile() (which resets it): the index finishes via a
+    // posted event, never synchronously inside openFile().
+    m_pendingJumpLine = line;
 }
 
 void MainWindow::openFolder(const QString& dir)
@@ -745,6 +747,10 @@ bool MainWindow::openFile(const QString& fileName)
         openFolder(fileName);
         return true;
     }
+
+    // A jump target belongs to one open; a failed or cancelled open must
+    // not carry it to the next file. openFileAtLine() re-arms it.
+    m_pendingJumpLine = -1;
 
     // Following is per-file; a new open (or rotation reload) restarts it.
     m_followController->stop();
