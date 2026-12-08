@@ -275,20 +275,31 @@ void LogcatViewer::updatePredicate(bool refilter)
                                        [](bool b) { return b; });
     if (allLevels && m_selectedTags.isEmpty()) {
         // No chrome filter: null predicate keeps the empty-query passthrough.
-        m_viewer->setExtraPredicate(nullptr, refilter);
+        m_viewer->setColumnPredicate({}, false, nullptr, refilter);
         return;
     }
 
-    // Captured by value; runs on scan worker threads (parser is stateless).
-    m_viewer->setExtraPredicate(
-        [levels = m_levelEnabled, tags = m_selectedTags, parser = m_parser](
-            qint64, QByteArrayView raw) {
-            logdor::ParsedRow row;
-            parser->parseLine(raw, row);
-            if (!levels[size_t(row.severity)])
+    // Reads the cached severity and Tag columns (extracted once per file),
+    // so toggling a level or tag re-scans without re-parsing every line.
+    // Captured by value; runs on scan worker threads.
+    QList<QByteArray> tags;
+    for (const QString& tag : std::as_const(m_selectedTags))
+        tags.append(tag.toUtf8());
+    const QList<int> columns = tags.isEmpty()
+        ? QList<int>()
+        : QList<int>{ logdor::LogcatParser::Tag };
+    m_viewer->setColumnPredicate(
+        columns, /*needsSeverity=*/true,
+        [levels = m_levelEnabled, tags](qint64 line,
+                                        const logdor::ColumnSnapshot& snap) {
+            if (!levels[size_t((*snap.severity)[size_t(line)])])
                 return false;
-            return tags.isEmpty()
-                || tags.contains(row.fields[logdor::LogcatParser::Tag]);
+            if (tags.isEmpty())
+                return true;
+            const QByteArrayView tag
+                = snap.columns.value(logdor::LogcatParser::Tag)->stringAt(line);
+            return std::any_of(tags.begin(), tags.end(),
+                               [tag](const QByteArray& t) { return tag == t; });
         },
         refilter);
 }

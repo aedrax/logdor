@@ -2,6 +2,7 @@
 
 #include <logdor/FormatRegistry.h>
 #include <logdor/LineIndexer.h>
+#include <logdor/LogcatParser.h>
 
 #include <QElapsedTimer>
 #include <QHeaderView>
@@ -61,6 +62,35 @@ Opened growFile(const QString& path, const Opened& old,
     Opened grown { source, future.result().index };
     widget.extendCoreSource(grown.source, grown.index, firstNewLine);
     return grown;
+}
+
+// The logcat parser, counting parseLine calls.
+class CountingLogcat : public FormatParser {
+public:
+    mutable std::atomic<int> parseCalls { 0 };
+    std::shared_ptr<const FormatParser> inner = parserById(u"logcat");
+
+    QString id() const override { return QStringLiteral("counting-logcat"); }
+    QString displayName() const override { return inner->displayName(); }
+    QList<FieldSchema> schema() const override { return inner->schema(); }
+    bool colorsBySeverity() const override { return true; }
+    void parseLine(QByteArrayView raw, ParsedRow& out) const override
+    {
+        ++parseCalls;
+        inner->parseLine(raw, out);
+    }
+    bool matchesStructure(QByteArrayView raw) const override
+    {
+        return inner->matchesStructure(raw);
+    }
+};
+
+// Logcat chrome as a column predicate: level from the severity vector.
+LogViewerWidget::ColumnPredicate levelIs(Severity wanted)
+{
+    return [wanted](qint64 line, const ColumnSnapshot& columns) {
+        return Severity((*columns.severity)[size_t(line)]) == wanted;
+    };
 }
 
 } // namespace
@@ -293,6 +323,74 @@ private slots:
         QCOMPARE(widget.model()->sourceLineForRow(0), qint64(1));
         QCOMPARE(widget.model()->sourceLineForRow(1), qint64(3));
         QCOMPARE(widget.model()->sourceLineForRow(2), qint64(5));
+    }
+
+    void columnPredicateNeverReparses()
+    {
+        QTemporaryDir dir;
+        QByteArray content;
+        for (int i = 0; i < 200; ++i)
+            content += "01-01 10:00:00.000 100 1 " + QByteArray(i % 4 ? "I" : "E")
+                + " Tag" + QByteArray::number(i % 3) + ": line\n";
+        auto o = openContent(dir, "p.log", content);
+        auto parser = std::make_shared<CountingLogcat>();
+        LogViewerWidget widget; // never shown: only scans parse
+        widget.setParser(parser);
+        widget.setCoreSource(o.source, o.index);
+        widget.applyFilter(FilterOptions());
+        QVERIFY(waitForScan(widget));
+
+        widget.setColumnPredicate({}, true, levelIs(Severity::Error));
+        QVERIFY(waitForScan(widget));
+        QCOMPARE(widget.model()->rowCount(), 50);
+        QTest::qWait(100); // let any other extract (histogram) settle
+        const int levelsExtracted = parser->parseCalls;
+
+        // Changing the chrome reads the cached severity: no parse at all.
+        widget.setColumnPredicate({}, true, levelIs(Severity::Info));
+        QVERIFY(waitForScan(widget));
+        QCOMPARE(widget.model()->rowCount(), 150);
+        QCOMPARE(int(parser->parseCalls), levelsExtracted);
+
+        const auto tagIs = [](const char* tag) {
+            return [tag](qint64 line, const ColumnSnapshot& columns) {
+                return columns.columns.value(LogcatParser::Tag)->stringAt(line)
+                    == QByteArrayView(tag);
+            };
+        };
+        // A newly needed column is extracted once...
+        widget.setColumnPredicate({ LogcatParser::Tag }, false, tagIs("Tag1"));
+        QVERIFY(waitForScan(widget));
+        QCOMPARE(widget.model()->rowCount(), 67);
+        const int tagsExtracted = parser->parseCalls;
+        // ...and reused after that.
+        widget.setColumnPredicate({ LogcatParser::Tag }, false, tagIs("Tag2"));
+        QVERIFY(waitForScan(widget));
+        QCOMPARE(widget.model()->rowCount(), 66);
+        QCOMPARE(int(parser->parseCalls), tagsExtracted);
+    }
+
+    void columnPredicateCoversFollowGrowth()
+    {
+        QTemporaryDir dir;
+        auto o = openContent(dir, "f.log",
+                             "01-01 10:00:00.000 100 1 E Tag: boom\n"
+                             "01-01 10:00:01.000 100 1 I Tag: fine\n");
+        LogViewerWidget widget;
+        widget.setParser(parserById(u"logcat"));
+        widget.setCoreSource(o.source, o.index);
+        widget.setColumnPredicate({}, true, levelIs(Severity::Error));
+        widget.applyFilter(FilterOptions()); // text mode, no query
+        QVERIFY(waitForScan(widget));
+        QCOMPARE(widget.model()->rowCount(), 1);
+
+        // New lines need their severity extracted before the tail scan
+        // reads it; a short severity vector would be read past its end.
+        growFile(dir.filePath("f.log"), o,
+                 "01-01 10:00:02.000 100 1 E Tag: boom again\n"
+                 "01-01 10:00:03.000 100 1 I Tag: fine again\n", widget);
+        QTRY_COMPARE_WITH_TIMEOUT(widget.model()->rowCount(), 2, 5000);
+        QCOMPARE(widget.model()->sourceLineForRow(1), qint64(2));
     }
 
     void selectionFromOutsideIsNormalized()

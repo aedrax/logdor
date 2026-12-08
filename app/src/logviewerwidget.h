@@ -66,6 +66,18 @@ public:
     void setExtraPredicate(std::function<bool(qint64, QByteArrayView)> predicate,
                            bool refilter = true);
 
+    /**
+     * Like setExtraPredicate(), but reading cached columns instead of the raw
+     * line: @p columns (schema indices) and, with @p needsSeverity, the
+     * severity vector are extracted once per file and reused, so changing
+     * the predicate costs a scan but no re-parse. Runs on scan worker
+     * threads; @p line is always within the snapshot. Null clears it.
+     */
+    using ColumnPredicate
+        = std::function<bool(qint64 line, const logdor::ColumnSnapshot& columns)>;
+    void setColumnPredicate(QList<int> columns, bool needsSeverity,
+                            ColumnPredicate predicate, bool refilter = true);
+
     /// Enables annotation markers/tooltips and the note context menu.
     void setAnnotationHub(AnnotationHub* hub);
 
@@ -132,6 +144,9 @@ private:
     void applyPendingRestore();
     void applyPendingScroll();
     int nearestRowForSourceLine(qint64 line) const;
+    // Columns the current filter reads from the cache: the active query's
+    // and the column predicate's.
+    QList<int> filterColumns(bool* needsSeverity) const;
     // Ensure the given columns/severity are cached; returns true when an
     // extraction was started (completion continues the pending work).
     bool ensureColumns(const QList<int>& columns, bool needsSeverity);
@@ -167,6 +182,9 @@ private:
     logdor::TimeParseContext m_timeContext;
     std::shared_ptr<const logdor::CompiledQuery> m_activeQuery;
     std::function<bool(qint64, QByteArrayView)> m_extraPredicate;
+    ColumnPredicate m_columnPredicate;
+    QList<int> m_predicateColumns;
+    bool m_predicateNeedsSeverity = false;
     std::shared_ptr<const std::vector<qint32>> m_lineConstraint;
 
     bool m_scanAfterExtract = false;

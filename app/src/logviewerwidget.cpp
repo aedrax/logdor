@@ -226,7 +226,7 @@ void LogViewerWidget::extendCoreSource(std::shared_ptr<FileSource> source,
     }
 
     const bool passthrough = m_lastOptions.query.trimmed().isEmpty()
-        && !m_extraPredicate && !m_lineConstraint;
+        && !m_extraPredicate && !m_columnPredicate && !m_lineConstraint;
     if (passthrough) {
         m_syncing = true;
         m_model->extendSource(m_source, m_index, firstNewLine,
@@ -239,22 +239,22 @@ void LogViewerWidget::extendCoreSource(std::shared_ptr<FileSource> source,
         return;
     }
 
-    if (m_activeQuery) {
-        // The cached columns cover only the old lines; tail-extract the
-        // referenced ones and splice before scanning. If the cache is
-        // missing a column outright, take the full path.
-        const QList<int> referenced = m_activeQuery->referencedColumns();
-        const bool cacheComplete = m_columnCache.missing(referenced).isEmpty()
-            && (!m_activeQuery->needsSeverity() || m_columnCache.hasSeverity());
+    bool needsSeverity = false;
+    const QList<int> columns = filterColumns(&needsSeverity);
+    if (!columns.isEmpty() || needsSeverity) {
+        // The cached columns (query's and column predicate's) cover only the
+        // old lines; tail-extract them and splice before scanning. If the
+        // cache is missing a column outright, take the full path.
+        const bool cacheComplete = m_columnCache.missing(columns).isEmpty()
+            && (!needsSeverity || m_columnCache.hasSeverity());
         if (!cacheComplete) {
             applyFilter(m_lastOptions);
             return;
         }
         m_tailExtractSplice = firstNewLine;
         m_extractWatcher.setFuture(extractColumns(
-            m_source, m_index, m_parser, referenced,
-            m_activeQuery->needsSeverity(), m_timeContext,
-            kDefaultFilterChunkLines, firstNewLine));
+            m_source, m_index, m_parser, columns, needsSeverity,
+            m_timeContext, kDefaultFilterChunkLines, firstNewLine));
         return;
     }
 
@@ -582,14 +582,14 @@ void LogViewerWidget::applyFilter(const FilterOptions& options)
             emit queryError(error.message, int(error.position));
             return;
         }
-        m_statusStrip->hide();
-        if (ensureColumns(m_activeQuery->referencedColumns(),
-                          m_activeQuery->needsSeverity())) {
-            m_scanAfterExtract = true;
-            return; // scan continues in onExtractFinished
-        }
-    } else {
-        m_statusStrip->hide();
+    }
+    m_statusStrip->hide();
+    bool needsSeverity = false;
+    const QList<int> columns = filterColumns(&needsSeverity);
+    if ((!columns.isEmpty() || needsSeverity)
+        && ensureColumns(columns, needsSeverity)) {
+        m_scanAfterExtract = true;
+        return; // scan continues in onExtractFinished
     }
     if (m_tailExtractSplice >= 0) {
         // A follow-mode tail extract for the previous filter is in flight;
@@ -616,6 +616,33 @@ void LogViewerWidget::setLineConstraint(
     m_lineConstraint = std::move(sortedLines);
     if (m_source && m_index)
         applyFilter(m_lastOptions);
+}
+
+void LogViewerWidget::setColumnPredicate(QList<int> columns,
+                                         bool needsSeverity,
+                                         ColumnPredicate predicate,
+                                         bool refilter)
+{
+    m_columnPredicate = std::move(predicate);
+    m_predicateColumns = m_columnPredicate ? std::move(columns) : QList<int>();
+    m_predicateNeedsSeverity = m_columnPredicate && needsSeverity;
+    if (refilter && m_source && m_index)
+        applyFilter(m_lastOptions);
+}
+
+QList<int> LogViewerWidget::filterColumns(bool* needsSeverity) const
+{
+    QList<int> columns;
+    *needsSeverity = m_predicateNeedsSeverity;
+    if (m_activeQuery) {
+        columns = m_activeQuery->referencedColumns();
+        *needsSeverity = *needsSeverity || m_activeQuery->needsSeverity();
+    }
+    for (int col : m_predicateColumns) {
+        if (!columns.contains(col))
+            columns.append(col);
+    }
+    return columns;
 }
 
 bool LogViewerWidget::ensureColumns(const QList<int>& columns, bool needsSeverity)
@@ -768,6 +795,29 @@ LineFilter LogViewerWidget::buildLineFilter() const
         };
     } else {
         filter.extraPredicate = m_extraPredicate;
+    }
+
+    if (m_columnPredicate) {
+        // AND the column predicate in, over a snapshot of the cache taken
+        // now (the scan starts only once its columns are extracted).
+        const logdor::ColumnSnapshot columns = m_columnCache.snapshot(
+            m_predicateColumns, m_predicateNeedsSeverity);
+        // Lines the snapshot covers; a column not cached yet covers none, so
+        // the predicate never reads past (or without) its data.
+        qint64 rows = m_index ? m_index->lineCount() : 0;
+        if (!columns.covers(m_predicateColumns, m_predicateNeedsSeverity))
+            rows = 0;
+        for (const auto& data : columns.columns)
+            rows = std::min(rows, data->lineCount());
+        if (columns.severity)
+            rows = std::min(rows, qint64(columns.severity->size()));
+        auto previous = std::move(filter.extraPredicate);
+        filter.extraPredicate = [previous, predicate = m_columnPredicate,
+                                 columns, rows](qint64 line, QByteArrayView raw) {
+            if (previous && !previous(line, raw))
+                return false;
+            return line < rows && predicate(line, columns);
+        };
     }
     return filter;
 }
