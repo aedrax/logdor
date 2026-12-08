@@ -78,4 +78,19 @@ inline Severity severityFromSyslogPriority(int priority)
     }
 }
 
+// pino/bunyan numeric levels: trace 10, debug 20, info 30, warn 40,
+// error 50, fatal 60.
+inline Severity severityFromPinoLevel(int level)
+{
+    switch (level) {
+    case 10: return Severity::Verbose;
+    case 20: return Severity::Debug;
+    case 30: return Severity::Info;
+    case 40: return Severity::Warning;
+    case 50: return Severity::Error;
+    case 60: return Severity::Fatal;
+    default: return Severity::None;
+    }
+}
+
 } // namespace logdor::jsonlog

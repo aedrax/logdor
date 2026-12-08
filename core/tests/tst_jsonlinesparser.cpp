@@ -169,6 +169,38 @@ private slots:
         QCOMPARE(int(row.severity), severity);
     }
 
+    // pino/bunyan write numeric levels 10-60 (outside syslog's 0-7).
+    void pinoNumericLevels_data()
+    {
+        QTest::addColumn<QByteArray>("level");
+        QTest::addColumn<int>("severity");
+        QTest::addColumn<QString>("levelText");
+
+        QTest::newRow("10-trace") << QByteArray("10") << int(Severity::Verbose) << "Verbose";
+        QTest::newRow("20-debug") << QByteArray("20") << int(Severity::Debug) << "Debug";
+        QTest::newRow("30-info") << QByteArray("30") << int(Severity::Info) << "Info";
+        QTest::newRow("40-warn") << QByteArray("40") << int(Severity::Warning) << "Warning";
+        QTest::newRow("50-error") << QByteArray("50") << int(Severity::Error) << "Error";
+        QTest::newRow("60-fatal") << QByteArray("60") << int(Severity::Fatal) << "Fatal";
+        QTest::newRow("35-unknown") << QByteArray("35") << int(Severity::None) << "35";
+        QTest::newRow("string-30") << QByteArray("\"30\"") << int(Severity::Info) << "Info";
+    }
+
+    void pinoNumericLevels()
+    {
+        QFETCH(QByteArray, level);
+        QFETCH(int, severity);
+        QFETCH(QString, levelText);
+
+        const QByteArray line = "{\"level\":" + level
+            + ",\"time\":1784922714673,\"pid\":1,\"hostname\":\"h\",\"msg\":\"x\"}";
+        ParsedRow row;
+        m_parser.parseLine(QByteArrayView(line), row);
+        QVERIFY(row.ok);
+        QCOMPARE(int(row.severity), severity);
+        QCOMPARE(row.fields[JsonLinesParser::Level], levelText);
+    }
+
     void detection()
     {
         const QByteArray line =

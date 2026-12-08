@@ -8,7 +8,8 @@ namespace logdor {
  * JSON Lines parser: one JSON object per line (journalctl -o json, pino,
  * bunyan, structured app logs). Key aliases - timestamp: timestamp | time |
  * ts | @timestamp | __REALTIME_TIMESTAMP (journal, µs since epoch); level:
- * level | severity | lvl | PRIORITY (journal, syslog numeric 0-7); source:
+ * level | severity | lvl | PRIORITY (journal, syslog numeric 0-7; pino/bunyan
+ * numeric 10-60 when outside 0-7); source:
  * SYSLOG_IDENTIFIER | _SYSTEMD_UNIT | logger | name | tag; message:
  * message | msg | MESSAGE. Lines that are not JSON objects fall back to
  * raw-in-Message with ok = false. matchesStructure runs a full JSON parse

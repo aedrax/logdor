@@ -53,6 +53,7 @@ QJsonValue firstOf(const QJsonObject& obj, const QLatin1StringView (&keys)[N],
 }
 
 using jsonlog::severityFromName;
+using jsonlog::severityFromPinoLevel;
 using jsonlog::severityFromSyslogPriority;
 using jsonlog::severityName;
 using jsonlog::valueToString;
@@ -118,8 +119,11 @@ void JsonLinesParser::parseLine(QByteArrayView raw, ParsedRow& out) const
         Severity sev = severityFromName(text);
         if (sev == Severity::None) {
             bool okNum = false;
-            if (const int priority = text.toInt(&okNum); okNum)
+            if (const int priority = text.toInt(&okNum); okNum) {
                 sev = severityFromSyslogPriority(priority);
+                if (sev == Severity::None)
+                    sev = severityFromPinoLevel(priority);
+            }
         }
         out.severity = sev;
         out.fields[Level] = sev == Severity::None ? text : severityName(sev);
